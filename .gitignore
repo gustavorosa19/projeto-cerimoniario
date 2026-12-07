@@ -6,3 +6,5 @@ node_modules/
 *.csv
 *service-account*.json
 *credenciais*.json
+apps-script/dist/
+.clasp.json

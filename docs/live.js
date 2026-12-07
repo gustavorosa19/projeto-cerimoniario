@@ -9,19 +9,32 @@ async function request(path,body){
   if (!base || !/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base)){
     throw new Error('A configuração da planilha ainda não foi concluída pela coordenação.');
   }
+  const appsScript=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(base);
   let response;
+  let data;
   try {
-    response=await fetch(base+path,{
+    response=appsScript ? await fetch(base,{
+      method:'POST',
+      credentials:'omit',
+      redirect:'follow',
+      headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({path,token,body:body ?? null}),
+      signal:AbortSignal.timeout(30000)
+    }) : await fetch(base+path,{
       method:body===undefined ? 'GET' : 'POST',
       cache:'no-store',
       headers:{...(token ? {Authorization:`Bearer ${token}`} : {}),...(body!==undefined ? {'Content-Type':'application/json'} : {})},
       body:body===undefined ? undefined : JSON.stringify(body),
       signal:AbortSignal.timeout(30000)
     });
+    data=await response.json();
   } catch { throw new Error('Falha na conexão com a planilha. Tente novamente.'); }
-  const data=await response.json();
-  if (!response.ok){ const error=new Error(data.error || 'Não foi possível concluir a ação.'); error.status=response.status; throw error; }
-  return data;
+  if (!response.ok || appsScript && !data?.data){
+    const error=new Error(data?.error || 'Não foi possível concluir a ação.');
+    error.status=appsScript ? data?.status || response.status : response.status;
+    throw error;
+  }
+  return appsScript ? data.data : data;
 }
 
 function applySnapshot(snapshot){

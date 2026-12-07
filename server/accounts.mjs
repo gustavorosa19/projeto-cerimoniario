@@ -27,13 +27,15 @@ export async function verifyPassword(value,hash){
   const computed = await derive(value,Buffer.from(salt,'hex'),32,options);
   return timingSafeEqual(computed,Buffer.from(key,'hex')) && Boolean(provided);
 }
-export function parseAccounts(tabs){
-  const sheets = ['Coordenadores','Cerimoniários'];
+export const accountSheets = ['Coordenadores','Cerimoniários'];
+export const accountHeadings = ['Nome', 'WhatsApp com DDD', 'Senha inicial'];
+
+export function parseAccounts(tabs,{requireCoordinator=true}={}){
   const accounts = [];
   const seen = new Set();
   for (const [index,rows] of tabs.entries()){
-    const sheet = sheets[index];
-    if (rows[0]?.[0] !== 'Nome' || rows[0]?.[1] !== 'WhatsApp com DDD' || rows[0]?.[2] !== 'Senha inicial') throw new Error(`Confira os três cabeçalhos da aba ${sheet}.`);
+    const sheet = accountSheets[index];
+    if (accountHeadings.some((heading,column)=>rows[0]?.[column]!==heading)) throw new Error(`Confira os três cabeçalhos da aba ${sheet}.`);
     for (let i=1;i<rows.length;i++){
       const [rawName='',rawPhone='',password=''] = rows[i].map(String);
       const name = rawName.trim().normalize('NFC');
@@ -49,6 +51,6 @@ export function parseAccounts(tabs){
       accounts.push({name,key,phone,password,admin:index===0,sheet,row:i+1});
     }
   }
-  if (!accounts.some(account=>account.admin)) throw new Error('Cadastre pelo menos um coordenador.');
+  if (requireCoordinator && !accounts.some(account=>account.admin)) throw new Error('Cadastre pelo menos um coordenador.');
   return accounts;
 }
