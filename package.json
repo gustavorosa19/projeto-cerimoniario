@@ -1,0 +1,1 @@
+{"name":"escala-cerimoniais","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server/start.mjs","preparar-planilha":"node server/prepare.mjs","test":"node --test"},"dependencies":{"google-auth-library":"^10.0.0"}}

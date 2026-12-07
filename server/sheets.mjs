@@ -1,0 +1,44 @@
+import { GoogleAuth } from 'google-auth-library';
+
+export function sheetsFromEnv(env = process.env) {
+  if (!/^[\w-]+$/.test(env.SHEET_ID || '')) throw new Error('Configure SHEET_ID.');
+  if (!env.GOOGLE_SERVICE_ACCOUNT_JSON) throw new Error('Configure GOOGLE_SERVICE_ACCOUNT_JSON.');
+  const auth = new GoogleAuth({credentials:JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON),scopes:['https://www.googleapis.com/auth/spreadsheets']});
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${env.SHEET_ID}`;
+  const request = async (path = '', method = 'GET', data) => {
+    const client = await auth.getClient();
+    return (await client.request({url:base+path,method,data,timeout:20000,retry:false})).data;
+  };
+  return {
+    async accounts(){
+      const query = new URLSearchParams();
+      for (const name of ['Coordenadores','Cerimoniários']) query.append('ranges',`'${name}'!A:C`);
+      const data = await request(`/values:batchGet?${query}`);
+      return data.valueRanges.map(item=>item.values || []);
+    },
+    async readState(){
+      const {values=[]} = await request(`/values/${encodeURIComponent("'_App'!A2:A")}`);
+      return values.length ? JSON.parse(values.flat().join('')) : null;
+    },
+    async writeState(state){
+      // A single update replaces the complete document. Blank padding erases old trailing chunks.
+      const raw = JSON.stringify(state);
+      const chunks = raw.match(/[\s\S]{1,12000}/gu) || [];
+      if (chunks.length > 500) throw new Error('Limite de armazenamento da aba _App excedido.');
+      const values = Array.from({length:500},(_,index)=>[chunks[index] || '']);
+      await request(`/values/${encodeURIComponent("'_App'!A2:A501")}?valueInputOption=RAW`,'PUT',{values});
+    },
+    async prepareStateSheet(){
+      const {sheets} = await request('?fields=sheets.properties(title)');
+      if (!sheets.some(item=>item.properties.title==='_App')) {
+        await request(':batchUpdate','POST',{requests:[{addSheet:{properties:{title:'_App',gridProperties:{rowCount:510,columnCount:1},hidden:true}}}]});
+      }
+    },
+    async writeAccountCells(data){
+      if (data.length) await request('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
+    },
+    async writePhone(sheet,row,phone){
+      await request(`/values/${encodeURIComponent(`'${sheet}'!B${row}`)}?valueInputOption=RAW`,'PUT',{values:[[phone]]});
+    }
+  };
+}

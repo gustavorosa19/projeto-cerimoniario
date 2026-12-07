@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { once } from 'node:events';
+import { createApp, createPeriod } from '../server/app.mjs';
+import { hashPassword } from '../server/accounts.mjs';
+import { createHttpServer } from '../server/http.mjs';
+
+test('planilha, login, papéis, inscrições e presença pelo servidor',async t=>{
+  const hash=await hashPassword('0127');
+  const headers=['Nome','WhatsApp com DDD','Senha inicial'];
+  const tabs=[[headers,['Coord Teste','',hash]],[headers,['Servidor Teste','',hash],['Segunda Pessoa','',hash],['Terceira Pessoa','',hash]]];
+  let saved;
+  let timestamp=Date.parse('2026-12-30T15:00:00Z');
+  const store={accounts:async()=>structuredClone(tabs),readState:async()=>structuredClone(saved),writeState:async value=>{saved=structuredClone(value);},writePhone:async(sheet,row,value)=>{tabs[sheet==='Coordenadores' ? 0 : 1][row-1][1]=value;}};
+  const app=createApp({store,periodId:'2027-01',now:()=>timestamp});
+  const origin='https://grupo.github.io';
+  const server=createHttpServer(app,origin);
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>server.close());
+  const url=`http://127.0.0.1:${server.address().port}`;
+  const call=async(path,body,token)=>{
+    const response=await fetch(url+path,{method:body===undefined ? 'GET':'POST',headers:{Origin:origin,...(token ? {Authorization:`Bearer ${token}`} : {}),...(body ? {'Content-Type':'application/json'} : {})},body:body && JSON.stringify(body)});
+    return {status:response.status,data:await response.json()};
+  };
+  const login=async name=>{
+    const {status,data}=await call('/login',{name,password:'0127'});
+    assert.equal(status,200);
+    assert.equal(data.people.length,4);
+    assert.doesNotMatch(JSON.stringify(data),/"0127"|scrypt\$/);
+    return data;
+  };
+  const send=(token,action,payload)=>call('/action',{action,payload},token);
+  assert.equal((await fetch(url+'/state',{headers:{Origin:'https://outra.example'}})).status,403);
+  assert.equal((await call('/state')).status,401);
+  assert.equal((await call('/login',{name:'Coord Teste',password:'incorreta'})).status,401);
+  let admin=await login('Coord Teste');
+  const person=await login('Servidor Teste');
+  const second=await login('Segunda Pessoa');
+  assert.equal(admin.account.admin,true);
+  assert.equal(person.account.admin,false);
+  assert.ok(person.state.serverTime<0);
+  assert.equal((await send(person.token,'contact',{name:'Servidor Teste',phone:'11999999999'})).status,403);
+  assert.equal((await send(person.token,'availability',{ids:['3-0','3-1']})).status,400);
+  assert.equal((await send(admin.token,'join-mass',{id:'5-0'})).status,200);
+  const results=await Promise.all([send(person.token,'join-mass',{id:'5-0'}),send(second.token,'join-mass',{id:'5-0'})]);
+  assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
+  const signedIn=await call('/state',undefined,admin.token);
+  const winner=signedIn.data.state.assignments['5-0'].find(name=>name!=='Coord Teste');
+  let winningToken=winner==='Servidor Teste' ? person.token : second.token;
+  assert.ok(signedIn.data.state.assignments['5-0'].includes('Coord Teste'));
+  assert.equal((await send(admin.token,'contact',{name:winner,phone:'(11) 99999-9999'})).status,200);
+  assert.equal(tabs[1][winner==='Servidor Teste' ? 1 : 2][1],'5511999999999');
+  assert.deepEqual((await call('/state',undefined,winningToken)).data.state.contacts,{});
+  assert.equal((await send(winningToken,'confirm',{id:'5-0'})).status,409);
+  timestamp=Date.parse('2027-01-05T23:31:00Z');
+  admin=await login('Coord Teste');
+  winningToken=(await login(winner)).token;
+  assert.equal((await send(winningToken,'confirm',{id:'5-0'})).status,200);
+  timestamp=Date.parse('2027-01-06T00:15:00Z');
+  const overdue=await call('/state',undefined,admin.token);
+  assert.ok(overdue.data.state.alerts['5-0|Coord Teste']);
+  assert.equal((await send(admin.token,'confirm',{id:'5-0'})).status,409);
+  assert.equal((await send(admin.token,'justify',{id:'5-0',reason:'served',text:'Justificativa fictícia'})).status,200);
+  const reopened=createApp({store,periodId:'2027-01',now:()=>timestamp});
+  assert.equal((await reopened.get(admin.token)).state.replies['5-0|Coord Teste'].reason,'served');
+  assert.deepEqual((await call('/state',undefined,winningToken)).data.state.replies,{});
+  assert.equal((await call('/logout',{},admin.token)).status,200);
+  assert.equal((await call('/state',undefined,admin.token)).status,401);
+});
+
+test('agenda muda de mês sem reutilizar o calendário da demo',()=>{
+  const month=createPeriod('2028-02');
+  assert.equal(month.days,29);
+  assert.equal(month.masses.filter(mass=>mass.day===1)[0].time,'19:00');
+  assert.equal(month.masses.filter(mass=>mass.day===7).length,0);
+});

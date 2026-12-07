@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import { createPeriod } from '../server/app.mjs';
+
+test('página estática consulta a API, abre os dois papéis e usa o mês da planilha',async()=>{
+  const html=await fs.readFile(new URL('../docs/index.html',import.meta.url),'utf8');
+  const client=await fs.readFile(new URL('../docs/live.js',import.meta.url),'utf8');
+  const root={innerHTML:'',querySelector:()=>null,addEventListener(){}};
+  const header={innerHTML:''};
+  const handlers={};
+  const mockAccount={name:'Coord Teste',admin:true};
+  const snapshot={account:mockAccount,people:[{name:mockAccount.name}],period:createPeriod('2028-02'),state:{availability:{},assignments:{},attendance:{},alerts:{},replies:{},contacts:{},sentConfirmations:{},reportNotices:[],coordinatorLog:{},serverTime:-1200},token:'test-session'};
+  let lastRequest;
+  const context=vm.createContext({window:{CERIMONIAIS_API:'https://api.example'},document:{querySelector:key=>key==='#app' ? root : key==='#header-actions' ? header : null,addEventListener:(name,handler)=>handlers[name]=handler},setInterval(){},FormData:class{get(key){return key==='person'?'Coord Teste':'Senha-Teste';}},AbortSignal,fetch:async(url,init)=>{lastRequest={url,...init};return {ok:true,json:async()=>snapshot};}});
+  const run=source=>vm.runInContext(source,context);
+  run(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+  run(client);
+  assert.match(root.innerHTML,/Nome cadastrado/);
+  assert.doesNotMatch(root.innerHTML,/Contas de teste|2027/);
+  await handlers.submit({preventDefault(){},target:{id:'login-form'},submitter:{disabled:false}});
+  assert.equal(lastRequest.url,'https://api.example/login');
+  assert.deepEqual(JSON.parse(lastRequest.body),{name:'Coord Teste',password:'Senha-Teste'});
+  assert.match(root.innerHTML,/Fevereiro de 2028/);
+  assert.match(header.innerHTML,/Área de servidor/);
+  run('switchRole(false); openView("calendar");');
+  assert.match(root.innerHTML,/Calendário de fevereiro de 2028/);
+  assert.match(root.innerHTML,/29\/02/);
+  assert.doesNotMatch(root.innerHTML,/30\/02|Relógio do teste/);
+});

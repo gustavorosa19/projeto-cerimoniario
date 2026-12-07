@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+node_modules/
+*.xlsx
+*.csv
+*service-account*.json
+*credenciais*.json
