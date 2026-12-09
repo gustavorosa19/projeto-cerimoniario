@@ -38,6 +38,12 @@ export function sheetsFromEnv(env = process.env) {
     async writeAccountCells(data){
       if (data.length) await request('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
     },
+    async appendAccount(sheet,row,headers){
+      const range=encodeURIComponent("'"+sheet+"'!A:D");
+      const first=await request('/values/'+encodeURIComponent("'"+sheet+"'!A1:D1"));
+      const values=first.values?.length ? [row] : [headers,row];
+      await request('/values/'+range+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values});
+    },
     async writePhone(sheet,row,phone){
       await request(`/values/${encodeURIComponent(`'${sheet}'!B${row}`)}?valueInputOption=RAW`,'PUT',{values:[[phone]]});
     }

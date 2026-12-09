@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { limits, digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
+import { accountHeadings, hashPassword, validPassword, validAccountName, limits, digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
 
 const monday = [];
 const weekday = [['19:00','Matriz']];
@@ -85,12 +85,13 @@ export function createApp({store,periodId,now=Date.now}){
   function confirmationKey(state,account){
     return JSON.stringify([account.phone,period.masses.filter(mass=>assigned(state,mass.id).includes(account.name)).map(mass=>mass.id)]);
   }
+  const registrationRoles=account=>account.admin && account.key==='gustavo rosa' ? Object.keys(limits) : account.manages;
   function project(state,account,all,time){
     const ownEntries=values=>Object.fromEntries(Object.entries(values).filter(([key])=>key.endsWith(`|${account.name}`)));
     const visible=new Set(all.filter(person=>account.manages.includes(person.role) || person.key===account.key).map(person=>person.name));
     const filterRecords=values=>Object.fromEntries(Object.entries(values).filter(([key])=>visible.has(key.split('|').pop())));
     const common={availability:state.availability,assignments:state.assignments,serverTime:time};
-    return {period,account:{name:account.name,admin:account.admin,role:account.role,manages:account.manages},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
+    return {period,account:{name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},reportNotices:state.reportNotices,coordinatorLog:{}
     }};
   }
@@ -287,11 +288,26 @@ export function createApp({store,periodId,now=Date.now}){
     }),
     change: (token,action,p)=>runExclusive(async()=>{
       // Refresh rows before sheet edits, since an administrator can reorder them.
-      const all=await accounts(action==='contact');
+      const all=await accounts(action==='contact' || action==='register');
       const next=await db();
       const account=identify(token,next,all);
       const state=monthState(next);
       const time=clock(period,now());
+      if (action==='register'){
+        require(account.admin && registrationRoles(account).includes(p.role),'Cadastro reservado à coordenação da pastoral.',403);
+        const name=typeof p.name==='string' ? p.name.trim().normalize('NFC') : '';
+        require(validAccountName(name),'Informe um nome válido.');
+        require(!all.some(person=>person.key===normalize(name)),'Este nome já está cadastrado.',409);
+        require(validPassword(p.password),'Use uma senha de 4 a 128 caracteres.');
+        const phone=whatsappNumber(p.phone);
+        require(phone || !p.phone,'Informe um WhatsApp com DDD.');
+        const youth=['Coroinhas','Acólitos'].includes(p.role);
+        const sheet=youth ? 'Coroinhas/Acólitos' : p.role;
+        const row=[name,phone,await hashPassword(p.password)];
+        if (youth) row.push(p.role==='Coroinhas' ? 'Coroinha' : 'Acólito');
+        await store.appendAccount(sheet,row,youth ? [...accountHeadings,'Função'] : accountHeadings);
+        return {...project(state,account,await accounts(true),time),message:name+' cadastrado com sucesso.'};
+      }
       populateAlerts(state,time);
       const message=await mutate(state,account,all,action,p,time);
       if (action!=='contact') await commit(next);

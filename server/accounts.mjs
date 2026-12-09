@@ -36,6 +36,9 @@ function managedRoles(key){
   if (['sarah maria','mayara dos santos'].includes(key)) return ['Guardiãs'];
   return ['Cerimoniários'];
 }
+export function validAccountName(name){
+  return /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .’'\-]{0,98}$/u.test(name) && !['admin','constructor','prototype'].includes(normalize(name));
+}
 export function parseAccounts(tabs,{requireCoordinator=true}={}){
   const accounts = [];
   const seen = new Set();
@@ -49,7 +52,7 @@ export function parseAccounts(tabs,{requireCoordinator=true}={}){
       if (!name && !rawPhone && !password) continue;
       const key = normalize(name);
       const location = `${sheet}, linha ${i+1}`;
-      if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .’'\-]{0,98}$/u.test(name) || ['admin','constructor','prototype'].includes(key)) throw new Error(`Nome inválido em ${location}.`);
+      if (!validAccountName(name)) throw new Error(`Nome inválido em ${location}.`);
       const manages=index===0 ? managedRoles(key) : [];
       let role=sheet;
       if (index===0) {

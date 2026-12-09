@@ -101,6 +101,12 @@ function spreadsheetStore(spreadsheet) {
       ]);
       sheet('_App').getRange(2, 1, 500, 1).setValues(values);
     },
+    appendAccount(name,row,headers){
+      const tab=sheet(name);
+      const last=tab.getLastRow();
+      const values=last ? [row] : [headers,row];
+      tab.getRange(last+1,1,values.length,row.length).setValues(values);
+    },
     writePhone(name, row, phone) {
       sheet(name).getRange(row, 2).setNumberFormat('@').setValue(phone);
     },

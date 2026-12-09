@@ -132,6 +132,23 @@ document.addEventListener('submit',event=>{
     },true,control);
   }
   if (!user) return;
+  if (target.id==='registration-form'){
+    const role=data.get('role');
+    return run(async()=>{
+      try {
+        const snapshot=await request('/action',{action:'register',payload:Object.fromEntries(data)});
+        applySnapshot(snapshot);
+        message=snapshot.message;
+        render();
+        const form=root.querySelector('#registration-form');
+        form.elements.role.value=role;
+        form.elements.name.focus();
+      } catch(error){
+        if (error.status===401) throw error;
+        root.querySelector('#registration-error').textContent=error.message;
+      }
+    },false,control);
+  }
   if (Object.hasOwn(target.dataset,'reportNotice')){
     return change('notice-add',{day:Number(data.get('day')),endDay:Number(data.get('endDay') || data.get('day')),time:String(data.get('time') || ''),place:String(data.get('place') || ''),text:String(data.get('text') || '')},control);
   }
@@ -209,7 +226,7 @@ document.addEventListener('click',event=>{
 });
 
 setInterval(()=>{
-  if (!token || busy || document.hidden || document.activeElement?.closest('form, select') || root.querySelector('details[open]')) return;
+  if (!token || busy || tab==='register' || document.hidden || document.activeElement?.closest('form, select') || root.querySelector('details[open]')) return;
   run(async()=>{applySnapshot(await request('/state'));render();});
 },30000);
 

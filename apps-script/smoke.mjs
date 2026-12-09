@@ -125,6 +125,11 @@ assert.equal(solicitar('/action', login.token, { action: 'assign', payload: {} }
 const action = solicitar('/action', login.token, { action: 'join-mass', payload: { id } });
 assert.equal(action.data.state.assignments[id][0], member[0]);
 const coordinator = solicitar('/login', '', { name: admin[0], password: '0420' }).data;
+const registration={action:'register',payload:{name:'Novo Servidor',role:'Cerimoniários',phone:'',password:'01234'}};
+assert.equal(solicitar('/action',login.token,registration).status,403);
+assert.ok(solicitar('/action',coordinator.token,registration).data);
+assert.equal(solicitar('/action',coordinator.token,registration).status,409);
+assert.ok(solicitar('/login','',{name:'Novo Servidor',password:'01234'}).data);
 assert.equal(coordinator.state.assignments[id][0], member[0]);
 assert.ok(coordinator.state.contacts[admin[0]]);
 assert.equal(login.state.contacts[admin[0]], undefined);
