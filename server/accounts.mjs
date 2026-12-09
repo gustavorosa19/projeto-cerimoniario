@@ -27,14 +27,21 @@ export async function verifyPassword(value,hash){
   const computed = await derive(value,Buffer.from(salt,'hex'),32,options);
   return timingSafeEqual(computed,Buffer.from(key,'hex')) && Boolean(provided);
 }
-export const accountSheets = ['Coordenadores','Cerimoniários'];
+export const accountSheets = ['Coordenadores','Cerimoniários','Guardiãs','Coroinhas/Acólitos'];
 export const accountHeadings = ['Nome', 'WhatsApp com DDD', 'Senha inicial'];
 
+export const limits={'Cerimoniários':2,'Guardiãs':2,'Coroinhas':4,'Acólitos':4};
+function managedRoles(key){
+  if (['eric','kelly','naielly alves'].includes(key)) return ['Coroinhas','Acólitos'];
+  if (['sarah maria','mayara dos santos'].includes(key)) return ['Guardiãs'];
+  return ['Cerimoniários'];
+}
 export function parseAccounts(tabs,{requireCoordinator=true}={}){
   const accounts = [];
   const seen = new Set();
   for (const [index,rows] of tabs.entries()){
     const sheet = accountSheets[index];
+    if (index>=2 && !rows.some(row=>row.some(Boolean))) continue;
     if (accountHeadings.some((heading,column)=>rows[0]?.[column]!==heading)) throw new Error(`Confira os três cabeçalhos da aba ${sheet}.`);
     for (let i=1;i<rows.length;i++){
       const [rawName='',rawPhone='',password=''] = rows[i].map(String);
@@ -43,12 +50,33 @@ export function parseAccounts(tabs,{requireCoordinator=true}={}){
       const key = normalize(name);
       const location = `${sheet}, linha ${i+1}`;
       if (!/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .’'\-]{0,98}$/u.test(name) || ['admin','constructor','prototype'].includes(key)) throw new Error(`Nome inválido em ${location}.`);
+      const manages=index===0 ? managedRoles(key) : [];
+      let role=sheet;
+      if (index===0) {
+        role=manages.length===1 ? manages[0] : null;
+        if (key==='eric') role='Cerimoniários';
+      }
+      if (index===3){
+        const value=normalize(rows[i][3]);
+        if (!['coroinha','coroinhas','acólito','acolito','acólitos','acolitos'].includes(value)) throw new Error('Informe Coroinha ou Acólito na coluna D de '+location);
+        role=value.startsWith('c') ? 'Coroinhas' : 'Acólitos';
+      }
+      const coordinator=accounts.find(person=>person.admin && person.key===key);
+      if (index && coordinator && !coordinator.secondary){
+        coordinator.secondary={sheet,row:i+1,password};
+        if (!coordinator.phone && rawPhone){
+          coordinator.phone=whatsappNumber(rawPhone);
+          coordinator.contactSheet=sheet;
+          coordinator.contactRow=i+1;
+        }
+        continue;
+      }
       if (seen.has(key)) throw new Error(`Nome duplicado em ${location}.`);
       seen.add(key);
       const phone = whatsappNumber(rawPhone);
       if (rawPhone.trim() && !phone) throw new Error(`WhatsApp inválido em ${location}.`);
       if (!hashPattern.test(password) && !validPassword(password)) throw new Error(`Use uma senha inicial de 4 a 128 caracteres em ${location}.`);
-      accounts.push({name,key,phone,password,admin:index===0,sheet,row:i+1});
+      accounts.push({name,key,phone,password,role,manages,admin:index===0,sheet,row:i+1});
     }
   }
   if (requireCoordinator && !accounts.some(account=>account.admin)) throw new Error('Cadastre pelo menos um coordenador.');

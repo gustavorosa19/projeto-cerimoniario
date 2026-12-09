@@ -23,8 +23,8 @@ export function prepare() {
     store.prepareAccountSheets();
     const accounts = parseAccounts(store.accounts(), { requireCoordinator: false });
     store.prepareStateSheet();
-    for (const account of accounts) {
-      if (!hashPattern.test(account.password)) {
+    for (const account of accounts.flatMap(person=>person.secondary ? [person,person.secondary] : [person])) {
+      if (account.password && !hashPattern.test(account.password)) {
         store.writePassword(account.sheet, account.row, hashPassword(account.password));
       }
     }

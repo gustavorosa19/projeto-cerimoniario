@@ -71,14 +71,15 @@ function spreadsheetStore(spreadsheet) {
       for (const name of accountSheets) {
         const tab = spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
         if (tab.getLastRow() !== 0) continue;
-        tab.getRange(1, 1, 1, accountHeadings.length).setValues([accountHeadings]);
+        const headers=name===accountSheets[3] ? [...accountHeadings,'Função'] : accountHeadings;
+        tab.getRange(1, 1, 1, headers.length).setValues([headers]);
         tab.getRange(2, 2, tab.getMaxRows() - 1, 2).setNumberFormat('@');
       }
     },
     accounts() {
       return accountSheets.map(name => {
         const tab = sheet(name);
-        return tab.getRange(1, 1, Math.max(1, tab.getLastRow()), 3).getDisplayValues();
+        return tab.getRange(1, 1, Math.max(1, tab.getLastRow()), name===accountSheets[3] ? 4 : 3).getDisplayValues();
       });
     },
     prepareStateSheet() {

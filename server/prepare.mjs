@@ -5,8 +5,8 @@ try {
   const sheets = sheetsFromEnv();
   const accounts = parseAccounts(await sheets.accounts());
   const data = [];
-  for (const account of accounts){
-    if (hashPattern.test(account.password)) continue;
+  for (const account of accounts.flatMap(person=>person.secondary ? [person,person.secondary] : [person])){
+    if (!account.password || hashPattern.test(account.password)) continue;
     data.push({range:`'${account.sheet}'!C${account.row}`,values:[[await hashPassword(account.password)]]});
   }
   await sheets.prepareStateSheet();

@@ -1,4 +1,4 @@
-# Escala dos Cerimoniais
+# Escala dos servidores
 
 ## Publicar com Google Apps Script
 
@@ -7,7 +7,7 @@ O GitHub Pages publica a interface em `docs/`. O Google Apps Script fornece a AP
 1. Abra a planilha nativa do Google que vai guardar os cadastros e a escala. Ela pode estar vazia.
 2. No projeto local, execute `npm ci` e `npm run build:apps-script`. Na planilha, abra **Extensões → Apps Script** e substitua o conteúdo de `Code.gs` pelo arquivo gerado em `apps-script/dist/Code.gs`.
 3. Nas **Configurações do projeto**, habilite a exibição do manifesto `appsscript.json` e copie o manifesto gerado. Em **Propriedades do script**, defina `APP_PERIOD` como o mês desejado no formato `AAAA-MM`. Na ausência da propriedade, o aplicativo usa `2027-01`.
-4. No editor, selecione `prepararPlanilha` ao lado de **Executar** e autorize o acesso com a conta que administra a planilha. O script cria as abas `Coordenadores` e `Cerimoniários` com os cabeçalhos `Nome`, `WhatsApp com DDD` e `Senha inicial`, prepara a aba oculta `_App` e registra o vínculo com a planilha. Se a planilha estiver vazia, volte a ela, cadastre pelo menos um coordenador e execute `prepararPlanilha` novamente. A preparação guarda hashes no lugar das senhas iniciais, que continuam válidas para o login.
+4. No editor, selecione `prepararPlanilha` ao lado de **Executar** e autorize o acesso com a conta que administra a planilha. O script cria as abas `Coordenadores`, `Cerimoniários`, `Guardiãs` e `Coroinhas/Acólitos` com os cabeçalhos `Nome`, `WhatsApp com DDD` e `Senha inicial`, prepara a aba oculta `_App` e registra o vínculo com a planilha. Se a planilha estiver vazia, volte a ela, cadastre pelo menos um coordenador e execute `prepararPlanilha` novamente. A preparação guarda hashes no lugar das senhas iniciais, que continuam válidas para o login.
 5. Use **Implantar → Nova implantação → App da Web** ou edite a implantação existente e selecione **Nova versão**. Execute como a conta que implanta e escolha **Qualquer pessoa**, incluindo quem não entrou no Google. A API autentica as contas do aplicativo. Abra o endereço terminado em `/exec` para conferir se responde com o JSON de funcionamento.
 6. Coloque o endereço `/exec` em `docs/config.js` e publique a pasta `/docs` da branch `main` no GitHub Pages. Abra o endereço do GitHub Pages e teste o login com os dois papéis.
 
@@ -15,11 +15,11 @@ Mantenha a planilha restrita à coordenação. Os participantes entram pelo ende
 
 ## Publicar com Node.js e GitHub Pages
 
-A interface em `docs/` é uma página estática para GitHub Pages. A API em `server/` lê e grava em uma única planilha privada no Google Planilhas. As abas **Coordenadores** e **Cerimoniários** são o cadastro. A aba **_App**, criada pela preparação, guarda disponibilidades, escalas, presenças, justificativas, avisos, histórico da coordenação e sessões. A coordenação também pode usar **Área de servidor** para servir com a mesma conta.
+A interface em `docs/` é uma página estática para GitHub Pages. A API em `server/` lê e grava em uma única planilha privada no Google Planilhas. As quatro abas de cadastro identificam os coordenadores e os servidores. A aba **_App**, criada pela preparação, guarda disponibilidades, escalas, presenças, justificativas, avisos, histórico da coordenação e sessões. A coordenação também pode usar **Área de servidor** para servir com a mesma conta.
 
 ## Preparar a planilha
 
-1. Abra no Google Planilhas o Excel preenchido e salve como uma planilha nativa. Preserve os nomes das duas abas e os cabeçalhos `Nome`, `WhatsApp com DDD` e `Senha inicial`. Cada pessoa entra uma única vez. Deixe o WhatsApp vazio quando ainda não tiver o contato.
+1. Abra no Google Planilhas o Excel preenchido e salve como uma planilha nativa. Preserve os nomes das quatro abas e os cabeçalhos `Nome`, `WhatsApp com DDD` e `Senha inicial`. Na aba Coroinhas/Acólitos, acrescente a coluna D, Função, e preencha cada cadastro com Coroinha ou Acólito. O WhatsApp pode ser o do responsável. Coordenadores que também servem usam a senha da aba Coordenadores. Deixe o WhatsApp vazio quando ainda não tiver o contato.
 2. No Google Cloud, habilite a **Google Sheets API**, crie uma conta de serviço para o app e compartilhe somente essa planilha com o e-mail da conta como editora. Mantenha a planilha privada. O ID aparece depois de `/d/` na URL.
 3. Em uma cópia local, execute `npm install` com Node.js 22 ou posterior. Crie um `.env` local a partir de `.env.example`. Em `GOOGLE_SERVICE_ACCOUNT_JSON`, use o JSON da conta de serviço em uma linha, entre aspas simples. Guarde o arquivo e a chave fora do repositório e do site.
 4. Execute `node --env-file=.env server/prepare.mjs`. O comando valida as abas, cria **_App** e substitui as senhas iniciais por hashes com sal. O login continua aceitando a senha inicial que a pessoa recebeu. O cadastro aceita senhas de 4 a 128 caracteres para acomodar os PINs iniciais. Para o uso regular, prefira senhas longas e exclusivas. Encaminhe cada senha somente ao participante correspondente. O histórico de versões da planilha pode conservar valores antigos. Mantenha o acesso à planilha limitado à coordenação que precisa administrá-la.

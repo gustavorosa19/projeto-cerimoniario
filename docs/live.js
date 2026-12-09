@@ -3,6 +3,14 @@
 let token='';
 let account=null;
 let busy=false;
+let directory=[];
+let selectedRole='';
+function setScope(){
+  const role=user==='admin' ? selectedRole : account.role;
+  people=directory.filter(person=>person.role===role);
+  masses=period.masses.map(mass=>({...mass,limit:period.limits?.[role] ?? mass.limit}));
+  byId=Object.fromEntries(masses.map(mass=>[mass.id,mass]));
+}
 
 async function request(path,body){
   const base=window.CERIMONIAIS_API?.replace(/\/$/,'');
@@ -39,17 +47,21 @@ async function request(path,body){
 
 function applySnapshot(snapshot){
   account=snapshot.account;
-  people=snapshot.people;
+  directory=snapshot.people.map(person=>({role:'Cerimoniários',...person}));
+  account={role:'Cerimoniários',manages:['Cerimoniários'],...account};
   period=snapshot.period;
   masses=period.masses;
   byId=Object.fromEntries(masses.map(mass=>[mass.id,mass]));
   state=snapshot.state;
+  setScope();
 }
 
 function switchRole(asAdmin){
   user=asAdmin && account.admin ? 'admin' : account.name;
   activeCoordinator=asAdmin ? account.name : '';
-  tab=user==='admin' ? 'report' : 'availability';
+  selectedRole=account.manages[0];
+  setScope();
+  tab=user==='admin' ? 'report' : canSignup() ? 'availability' : 'calendar';
   day=Math.min(period.days,Math.max(1,Math.floor(now()/1440)+1));
   if (!dayMasses(day).length) day=masses.find(mass=>mass.day>=day)?.day || masses.at(-1).day;
   draft=new Set(selected(account.name));
@@ -121,7 +133,7 @@ document.addEventListener('submit',event=>{
   }
   if (!user) return;
   if (Object.hasOwn(target.dataset,'reportNotice')){
-    return change('notice-add',{day:Number(data.get('day')),time:String(data.get('time') || ''),place:String(data.get('place') || ''),text:String(data.get('text') || '')},control);
+    return change('notice-add',{day:Number(data.get('day')),endDay:Number(data.get('endDay') || data.get('day')),time:String(data.get('time') || ''),place:String(data.get('place') || ''),text:String(data.get('text') || '')},control);
   }
   if (target.dataset.contact) return change('contact',{name:target.dataset.contact,phone:String(data.get('phone') || '').trim()},control);
   if (target.dataset.justify) return change('justify',{id:target.dataset.justify,reason:data.get('reason'),text:data.get('explanation')},control);
@@ -157,6 +169,11 @@ document.addEventListener('click',event=>{
       return run(async()=>{await request('/logout',{}); clearSession();},false,button);
     case 'toggle-role':
       if (account.admin) switchRole(user!=='admin');
+      return;
+    case 'scope':
+      selectedRole=button.dataset.scope;
+      setScope();
+      render();
       return;
     case 'tab':
       attendanceReviewOnly=false; whatsappPendingOnly=false;

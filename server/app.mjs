@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
+import { limits, digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
 
 const monday = [];
 const weekday = [['19:00','Matriz']];
@@ -27,10 +27,10 @@ export function createPeriod(period){
     const schedule=[sunday,monday,weekday,weekday,weekday,weekday,saturday][dayOfWeek];
     return schedule.map(([time,place],index)=>{
       const [hour,minute]=time.split(':').map(Number);
-      return {id:`${day}-${index}`,day,time,place,limit:dayOfWeek===0 || dayOfWeek===6 ? 5 : 2,start:(day-1)*1440+hour*60+minute};
+      return {id:`${day}-${index}`,day,time,place,limit:limits['Cerimoniários'],start:(day-1)*1440+hour*60+minute};
     });
   }).flat();
-  return {id:period,year,month,days,label,masses};
+  return {id:period,year,month,days,label,masses,limits};
 }
 
 function clock(period,timestamp){
@@ -87,16 +87,18 @@ export function createApp({store,periodId,now=Date.now}){
   }
   function project(state,account,all,time){
     const ownEntries=values=>Object.fromEntries(Object.entries(values).filter(([key])=>key.endsWith(`|${account.name}`)));
+    const visible=new Set(all.filter(person=>account.manages.includes(person.role) || person.key===account.key).map(person=>person.name));
+    const filterRecords=values=>Object.fromEntries(Object.entries(values).filter(([key])=>visible.has(key.split('|').pop())));
     const common={availability:state.availability,assignments:state.assignments,serverTime:time};
-    return {period,account:{name:account.name,admin:account.admin},people:all.map(({name})=>({name})),state:account.admin ? {...state,...common,contacts:Object.fromEntries(all.map(({name,phone})=>[name,phone]))} : {
-      ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},reportNotices:[],coordinatorLog:{}
+    return {period,account:{name:account.name,admin:account.admin,role:account.role,manages:account.manages},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
+      ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},reportNotices:state.reportNotices,coordinatorLog:{}
     }};
   }
-  function enforceSelection(state,mass,name){
+  function enforceSelection(state,mass,name,role,all){
     const others=new Set(assigned(state,mass.id));
     for (const person of Object.keys(state.availability)) if (selected(state,person).includes(mass.id)) others.add(person);
     others.delete(name);
-    require(others.size<mass.limit,'Sem vagas para esta missa.',409);
+    require([...others].filter(person=>(all.find(item=>item.name===person)?.role ?? 'Cerimoniários')===role).length<limits[role],'Sem vagas para esta missa.',409);
     require(!period.masses.some(item=>item.day===mass.day && item.id!==mass.id && assigned(state,item.id).includes(name)),'Você já está na escala de outra missa neste dia.',409);
   }
   function record(state,kind,id,name,actor,detail){
@@ -109,6 +111,10 @@ export function createApp({store,periodId,now=Date.now}){
     if (adminActions.includes(action)) require(account.admin,'Acesso reservado à coordenação.',403);
     const target=all.find(item=>item.name===p.name);
     const targetName=target?.name;
+    if (['availability','join-mass','leave-mass','confirm','justify'].includes(action))
+      require(['Cerimoniários','Guardiãs'].includes(account.role),'Este perfil tem acesso de consulta.',403);
+    if (target && adminActions.includes(action))
+      require(account.manages.includes(target.role),'Esta pessoa pertence a outra pastoral.',403);
     if (action==='availability'){
       require(Array.isArray(p.ids) && p.ids.length<=period.days,'Horários inválidos.');
       const ids=[...new Set(p.ids)];
@@ -117,7 +123,7 @@ export function createApp({store,periodId,now=Date.now}){
       for (const mass of chosen){
         if (selected(state,name).includes(mass.id) && (assigned(state,mass.id).includes(name) || time>=mass.start)) continue;
         require(time<mass.start,'As inscrições para esta missa já encerraram.',409);
-        enforceSelection(state,mass,name);
+        enforceSelection(state,mass,name,account.role,all);
       }
       state.availability[name]=Array.from(new Set([...ids,...period.masses.filter(mass=>assigned(state,mass.id).includes(name)).map(mass=>mass.id)]));
       for (const mass of chosen){
@@ -134,7 +140,7 @@ export function createApp({store,periodId,now=Date.now}){
       if (action==='join-mass'){
         if (isMember) return 'Seu nome já está na escala.';
         require(time<mass.start,'As inscrições já encerraram.',409);
-        enforceSelection(state,mass,name);
+        enforceSelection(state,mass,name,account.role,all);
         require(!selected(state,name).some(id=>id!==mass.id && byId.get(id)?.day===mass.day),'Você marcou outro horário neste dia.',409);
         state.assignments[mass.id]=[...members,name];
         state.availability[name]=[...new Set([...selected(state,name),mass.id])];
@@ -172,7 +178,7 @@ export function createApp({store,periodId,now=Date.now}){
           require(!hasHistory(state,mass.id,targetName),'Este registro já tem histórico de presença.',409);
           state.assignments[mass.id]=members.filter(item=>item!==targetName);
         } else {
-          require(members.length<mass.limit && selected(state,targetName).includes(mass.id),'Sem vaga ou disponibilidade para adicionar.',409);
+          require(members.filter(person=>(all.find(item=>item.name===person)?.role ?? 'Cerimoniários')===target.role).length<limits[target.role] && (['Coroinhas','Acólitos'].includes(target.role) || selected(state,targetName).includes(mass.id)),'Sem vaga ou disponibilidade para adicionar.',409);
           require(!period.masses.some(item=>item.day===mass.day && assigned(state,item.id).includes(targetName)),'A pessoa já serve neste dia.',409);
           state.assignments[mass.id]=[...members,targetName];
         }
@@ -192,7 +198,7 @@ export function createApp({store,periodId,now=Date.now}){
       require(target,'Cerimoniário inválido.',404);
       const phone=whatsappNumber(p.phone);
       require(phone || p.phone==='','Digite um número brasileiro com DDD.');
-      await store.writePhone(target.sheet,target.row,phone);
+      await store.writePhone(target.contactSheet || target.sheet,target.contactRow || target.row,phone);
       target.phone=phone;
       return 'WhatsApp atualizado na planilha.';
     }
@@ -207,11 +213,12 @@ export function createApp({store,periodId,now=Date.now}){
       return p.mode==='sent' ? 'Envio registrado.' : 'Confirmação voltou para pendente.';
     }
     if (action==='notice-add'){
-      const {day,time,place,text}=p;
+      const {day,endDay=day,time,place,text}=p;
+      require(Number.isInteger(endDay) && endDay>=day && endDay<=period.days && (day>0 || endDay===0),'Escolha um término igual ou posterior ao início, dentro do mês.');
       require(Number.isInteger(day) && day>=0 && day<=period.days && typeof time==='string' && (!time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) && typeof place==='string' && place.length<=35 && typeof text==='string' && text.trim() && text.length<=160,'Confira o dia, horário e texto do aviso.');
       const id=(state.lastReportNoticeId || 0)+1;
       state.lastReportNoticeId=id;
-      state.reportNotices.push({id,day,time,place:place.trim(),text:text.trim()});
+      state.reportNotices.push({id,day,endDay,time,place:place.trim(),text:text.trim()});
       record(state,'notice',id,'',name,`Aviso adicionado · ${text.trim()}`);
       return 'Aviso incluído no relatório.';
     }

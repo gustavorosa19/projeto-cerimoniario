@@ -28,4 +28,9 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
   assert.match(root.innerHTML,/Calendário de fevereiro de 2028/);
   assert.match(root.innerHTML,/29\/02/);
   assert.doesNotMatch(root.innerHTML,/30\/02|Relógio do teste/);
+  run("state.reportNotices=[{day:7,endDay:15,text:'Novena',time:'',place:'Matriz'}]; day=7; render()");
+  assert.match(root.innerHTML,/data-day="7" >7<small>Evento/);
+  assert.match(root.innerHTML,/07\/02 a 15\/02 · Matriz/);
+  assert.equal(run('eventsOn(15).length'),1);
+  assert.equal(run('eventsOn(16).length'),0);
 });

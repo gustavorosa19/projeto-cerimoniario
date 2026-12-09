@@ -1,3 +1,4 @@
+import { accountSheets } from './accounts.mjs';
 import { GoogleAuth } from 'google-auth-library';
 
 export function sheetsFromEnv(env = process.env) {
@@ -12,7 +13,7 @@ export function sheetsFromEnv(env = process.env) {
   return {
     async accounts(){
       const query = new URLSearchParams();
-      for (const name of ['Coordenadores','Cerimoniários']) query.append('ranges',`'${name}'!A:C`);
+      for (const name of accountSheets) query.append('ranges',`'${name}'!A:D`);
       const data = await request(`/values:batchGet?${query}`);
       return data.valueRanges.map(item=>item.values || []);
     },

@@ -75,3 +75,45 @@ test('agenda muda de mês sem reutilizar o calendário da demo',()=>{
   assert.equal(month.masses.filter(mass=>mass.day===1)[0].time,'19:00');
   assert.equal(month.masses.filter(mass=>mass.day===7).length,0);
 });
+
+test('coordenação por pastoral, acesso de consulta e vagas por função',async()=>{
+  const password=await hashPassword('0127');
+  const header=['Nome','WhatsApp com DDD','Senha inicial'];
+  const row=(name,role)=>[name,'',password,role || ''];
+  const tabs=[[header,...['Eric','Gabriel Mendes','Sarah Maria','Mayara dos Santos','Naielly Alves','Kelly'].map(name=>row(name))],[header,row('Eric')],[],
+    [[...header,'Função'],...Array.from({length:5},(_,i)=>row('Pessoa '+i,'Coroinha')),row('Ana','Acólito')]];
+  let saved;
+  const store={accounts:()=>tabs,readState:()=>saved,writeState:value=>{saved=value;}};
+  const app=createApp({store,periodId:'2027-01',now:()=>Date.parse('2026-12-01')});
+  const login=name=>app.login({name,password:'0127'},'local');
+  const eric=await login('Eric');
+  const gabriel=await login('Gabriel Mendes');
+  const member=await login('Pessoa 0');
+  const event={day:4,endDay:12,text:'Novena',time:'19:00',place:'Matriz'};
+  await assert.rejects(app.change(eric.token,'notice-add',{...event,endDay:3}),{status:400});
+  await app.change(eric.token,'notice-add',event);
+  const [notice]=(await app.get(member.token)).state.reportNotices;
+  assert.deepEqual(notice,{id:1,...event});
+  await app.change(eric.token,'notice-remove',{id:notice.id});
+  assert.deepEqual((await app.get(member.token)).state.reportNotices,[]);
+  const id='3-0';
+  const assign=(actor,name)=>app.change(actor.token,'assign',{id,name,current:false});
+  for (const name of ['Sarah Maria','Mayara dos Santos']){
+    const guardian=await login(name);
+    assert.equal(guardian.account.role,'Guardiãs');
+    await app.change(guardian.token,'join-mass',{id});
+  }
+  for (const name of ['Naielly Alves','Kelly']){
+    const coordinator=await login(name);
+    assert.deepEqual(coordinator.account.manages,['Coroinhas','Acólitos']);
+    await assert.rejects(app.change(coordinator.token,'join-mass',{id}),{status:403});
+  }
+  await app.change(eric.token,'join-mass',{id});
+  await app.change(gabriel.token,'join-mass',{id});
+  await assert.rejects(assign(gabriel,'Pessoa 0'),{status:403});
+  for (let i=0;i<4;i++) await assign(eric,'Pessoa '+i);
+  await assert.rejects(assign(eric,'Pessoa 4'),{status:409});
+  await assign(eric,'Ana');
+  for (const action of ['availability','join-mass','leave-mass','assign']) await assert.rejects(app.change(member.token,action,{id,ids:[id]}),{status:403});
+  assert.equal((await app.get(member.token)).state.assignments[id].length,9);
+});
