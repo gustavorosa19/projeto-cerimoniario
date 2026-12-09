@@ -210,11 +210,15 @@ function noticeDate(item){
   if (!item.day) return 'Aviso geral';
   return item.endDay>item.day ? dateLabel(item.day)+' a '+dateLabel(item.endDay) : dateLabel(item.day);
 }
+function visibleNotices(){
+  const roles=user==='admin' || !account.role ? account.manages : [account.role];
+  return state.reportNotices.filter(item=>!item.audience || item.audience.some(role=>roles.includes(role)));
+}
 function eventsOn(number){
-  return state.reportNotices.filter(item=>item.day && item.day<=number && number<=(item.endDay ?? item.day));
+  return visibleNotices().filter(item=>item.day && item.day<=number && number<=(item.endDay ?? item.day));
 }
 function calendarNotices(){
-  const items=[...eventsOn(day),...state.reportNotices.filter(item=>!item.day)];
+  const items=[...eventsOn(day),...visibleNotices().filter(item=>!item.day)];
   if (!items.length) return '';
   const entries=items.map(item=>`<article class="mass${item.day ? ' event-notice' : ''}"><strong>${safeText(item.text)}</strong><p class="small">${[noticeDate(item),item.time,item.place].filter(Boolean).map(safeText).join(' · ')}</p></article>`);
   return '<section class="stack space"><h3>Avisos · '+dateLabel(day)+'</h3>'+entries.join('')+'</section>';
@@ -297,8 +301,8 @@ function registration(){
 }
 function reportNoticesPanel(){
   const options = Array.from({length:period.days},(_,index)=>`<option value="${index+1}">${dateLabel(index+1)}</option>`).join('');
-  const notices = orderedReportNotices().map(item=>`<article class="mass row wrap"><div><p>${safeText(item.text)}</p><p class="small">${[noticeDate(item),item.time,item.place].filter(Boolean).map(safeText).join(' · ')}</p></div>${btn('Remover aviso','remove-report-notice',`data-id="${item.id}"`)}</article>`).join('');
-  return `<section class="stack savebar"><div><h2>Avisos do mês</h2><p class="sub small">Os avisos aparecem no calendário dos servidores e no relatório mensal.</p></div><form data-report-notice class="stack"><div class="tools"><label>Início<select name="day"><option value="">Aviso geral</option>${options}</select></label><label>Término opcional<select name="endDay"><option value="">Mesmo dia</option>${options}</select></label><label>Horário opcional<input type="time" name="time"></label><label>Local opcional<input name="place" type="text" maxlength="35"></label></div><label>Aviso<input name="text" type="text" maxlength="160" placeholder="Ex.: Formação mensal" required></label><div><button class="btn" type="submit">Adicionar aviso</button><p class="small error-text" data-report-notice-feedback role="status"></p></div></form>${notices || '<p class="small">Nenhum aviso registrado.</p>'}</section>`;
+  const notices = orderedReportNotices().map(item=>`<article class="mass row wrap"><div><p>${safeText(item.text)}</p><p class="small">${[noticeDate(item),item.time,item.place,item.audience?.join(' e ') || 'Todas as pastorais'].filter(Boolean).map(safeText).join(' · ')}</p></div>${btn('Remover aviso','remove-report-notice',`data-id="${item.id}"`)}</article>`).join('');
+  return `<section class="stack savebar"><div><h2>Avisos do mês</h2><p class="sub small">Os avisos aparecem no calendário dos servidores e no relatório mensal.</p></div><form data-report-notice class="stack"><label>Quem pode ver o aviso?<select name="visibility"><option value="all">Todas as pastorais</option>${account.pastoralNotices ? `<option value="pastoral">Somente ${account.manages.join(' e ')}</option>` : ''}</select></label><div class="tools"><label>Início<select name="day"><option value="">Sem data específica</option>${options}</select></label><label>Término opcional<select name="endDay"><option value="">Mesmo dia</option>${options}</select></label><label>Horário opcional<input type="time" name="time"></label><label>Local opcional<input name="place" type="text" maxlength="35"></label></div><label>Aviso<input name="text" type="text" maxlength="160" placeholder="Ex.: Formação mensal" required></label><div><button class="btn" type="submit">Adicionar aviso</button><p class="small error-text" data-report-notice-feedback role="status"></p></div></form>${notices || '<p class="small">Nenhum aviso registrado.</p>'}</section>`;
 }
 function reminderPanel(){
   if (!['Guardiãs','Cerimoniários'].includes(selectedRole)) return '';
@@ -414,7 +418,7 @@ function render(){
   else if (focusId) root.querySelector(`[data-action="${focusId}"]`)?.focus();
 }
 function orderedReportNotices(){
-  return [...state.reportNotices].sort((a,b)=>(a.day || 32)-(b.day || 32) || a.time.localeCompare(b.time));
+  return visibleNotices().sort((a,b)=>(a.day || 32)-(b.day || 32) || a.time.localeCompare(b.time));
 }
 function monthlyReportRows(){
   const row = (kind,values,merge='')=>({kind,values,merge});

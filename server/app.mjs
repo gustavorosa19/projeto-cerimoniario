@@ -90,9 +90,12 @@ export function createApp({store,periodId,now=Date.now}){
     const ownEntries=values=>Object.fromEntries(Object.entries(values).filter(([key])=>key.endsWith(`|${account.name}`)));
     const visible=new Set(all.filter(person=>account.manages.includes(person.role) || person.key===account.key).map(person=>person.name));
     const filterRecords=values=>Object.fromEntries(Object.entries(values).filter(([key])=>visible.has(key.split('|').pop())));
-    const common={availability:state.availability,assignments:state.assignments,serverTime:time};
-    return {period,account:{name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
-      ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},reportNotices:state.reportNotices,coordinatorLog:{}
+    const canRead=notice=>!notice.audience || notice.audience.some(role=>account.manages.includes(role) || account.role===role);
+    const reportNotices=state.reportNotices.filter(canRead);
+    const coordinatorLog=Object.fromEntries(Object.entries(state.coordinatorLog).filter(([,entry])=>!entry.audience || entry.audience.some(role=>account.manages.includes(role))));
+    const common={reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
+    return {period,account:{pastoralNotices:true,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
+      ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
   }
   function enforceSelection(state,mass,name,role,all){
@@ -214,20 +217,25 @@ export function createApp({store,periodId,now=Date.now}){
       return p.mode==='sent' ? 'Envio registrado.' : 'Confirmação voltou para pendente.';
     }
     if (action==='notice-add'){
-      const {day,endDay=day,time,place,text}=p;
+      const {day,endDay=day,time,place,text,visibility='all'}=p;
+      require(['all','pastoral'].includes(visibility),'Escolha quem pode ver o aviso.');
+      const audience=visibility==='pastoral' ? {audience:account.manages} : {};
       require(Number.isInteger(endDay) && endDay>=day && endDay<=period.days && (day>0 || endDay===0),'Escolha um término igual ou posterior ao início, dentro do mês.');
       require(Number.isInteger(day) && day>=0 && day<=period.days && typeof time==='string' && (!time || /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) && typeof place==='string' && place.length<=35 && typeof text==='string' && text.trim() && text.length<=160,'Confira o dia, horário e texto do aviso.');
       const id=(state.lastReportNoticeId || 0)+1;
       state.lastReportNoticeId=id;
-      state.reportNotices.push({id,day,endDay,time,place:place.trim(),text:text.trim()});
+      state.reportNotices.push({id,...audience,day,endDay,time,place:place.trim(),text:text.trim()});
       record(state,'notice',id,'',name,`Aviso adicionado · ${text.trim()}`);
+      Object.assign(state.coordinatorLog[`notice|${id}|`],audience);
       return 'Aviso incluído no relatório.';
     }
     if (action==='notice-remove'){
       const notice=state.reportNotices.find(item=>item.id===p.id);
       if (notice){
+        require(!notice.audience || notice.audience.some(role=>account.manages.includes(role)),'Aviso reservado a outra pastoral.',403);
         state.reportNotices=state.reportNotices.filter(item=>item.id!==p.id);
         record(state,'notice',p.id,'',name,`Aviso removido · ${notice.text}`);
+        if (notice.audience) state.coordinatorLog[`notice|${notice.id}|`].audience=notice.audience;
       }
       return 'Aviso retirado do relatório.';
     }

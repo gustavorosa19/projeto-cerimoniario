@@ -151,7 +151,7 @@ document.addEventListener('submit',event=>{
     },false,control);
   }
   if (Object.hasOwn(target.dataset,'reportNotice')){
-    return change('notice-add',{day:Number(data.get('day')),endDay:Number(data.get('endDay') || data.get('day')),time:String(data.get('time') || ''),place:String(data.get('place') || ''),text:String(data.get('text') || '')},control);
+    return change('notice-add',{visibility:data.get('visibility'),day:Number(data.get('day')),endDay:Number(data.get('endDay') || data.get('day')),time:String(data.get('time') || ''),place:String(data.get('place') || ''),text:String(data.get('text') || '')},control);
   }
   if (target.dataset.contact) return change('contact',{name:target.dataset.contact,phone:String(data.get('phone') || '').trim()},control);
   if (target.dataset.justify) return change('justify',{id:target.dataset.justify,reason:data.get('reason'),text:data.get('explanation')},control);

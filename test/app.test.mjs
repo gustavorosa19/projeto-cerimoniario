@@ -96,6 +96,16 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   assert.deepEqual(notice,{id:1,...event});
   await app.change(eric.token,'notice-remove',{id:notice.id});
   assert.deepEqual((await app.get(member.token)).state.reportNotices,[]);
+  const privateEvent={...event,visibility:'pastoral',text:'Encontro reservado'};
+  await app.change(eric.token,'notice-add',privateEvent);
+  for (const token of [member.token,(await login('Ana')).token]){
+    const [item]=(await app.get(token)).state.reportNotices;
+    assert.deepEqual(item.audience,['Coroinhas','Acólitos']);
+  }
+  assert.doesNotMatch(JSON.stringify(await app.get(gabriel.token)),/Encontro reservado/);
+  await assert.rejects(app.change(gabriel.token,'notice-remove',{id:2}),{status:403});
+  await app.change(eric.token,'notice-remove',{id:2});
+  assert.doesNotMatch(JSON.stringify(await app.get(gabriel.token)),/Encontro reservado/);
   const id='3-0';
   const assign=(actor,name)=>app.change(actor.token,'assign',{id,name,current:false});
   for (const name of ['Sarah Maria','Mayara dos Santos']){
