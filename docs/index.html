@@ -69,7 +69,7 @@ const labels = {pending:'Pendente',self:'Confirmada pelo servidor',present:'Conf
 const statusClass = {pending:'pending',self:'good',present:'good',absent:'issue',waiting:'',overdue:'issue',review:'pending'};
 const selected = name => state.availability[name] || [];
 const fullRoster = id => state.assignments[id] || [];
-const serviceRole = name => directory.find(person=>person.name===name)?.role ?? 'Cerimoniários';
+const serviceRole = name => directory.find(person=>person.name===name)?.role ?? state.assignmentRoles?.[name] ?? 'Cerimoniários';
 const assigned = id => fullRoster(id).filter(name=>serviceRole(name)===(user==='admin' ? selectedRole : account.role));
 const canSignup = () => ['Cerimoniários','Guardiãs'].includes(account.role);
 const attendanceKey = (id,name) => `${id}|${name}`;
@@ -347,7 +347,7 @@ function youthSchedule(){
       const members=directory.filter(person=>person.role===role);
       const current=roster.filter(name=>serviceRole(name)===role);
       const eligible=members.filter(({name})=>!dayMasses(day).some(item=>fullRoster(item.id).includes(name)));
-      const rows=current.map(name=>`<div class="workspace-person"><strong>${name}</strong>${hasAttendanceHistory(mass.id,name) ? pill('Presença registrada') : btn('Retirar da escala','assign',`data-id="${mass.id}" data-name="${name}" data-current="true"`)}</div>`).join('');
+      const rows=current.map(name=>`<div class="workspace-person"><strong>${name}</strong>${directory.some(person=>person.name===name) && hasAttendanceHistory(mass.id,name) ? pill('Presença registrada') : btn('Retirar da escala','assign',`data-id="${mass.id}" data-name="${name}" data-current="true"`)}</div>`).join('');
       let picker;
       if (current.length>=limit) picker='<p class="small">Todas as vagas desta função estão preenchidas.</p>';
       else if (!members.length) picker=`<p class="small">Nenhum servidor cadastrado nesta função.</p>${btn('Cadastrar servidor','tab','data-tab="register"')}`;
@@ -369,7 +369,7 @@ function schedule(){
     const available = people.filter(({name})=>(['Acólitos','Coroinhas'].includes(selectedRole) || selected(name).includes(mass.id)) && !current.includes(name)).map(({name})=>name);
     const personRow = name=>{
       const on = current.includes(name);
-      const recorded = hasAttendanceHistory(mass.id,name);
+      const recorded = directory.some(person=>person.name===name) && hasAttendanceHistory(mass.id,name);
       const disabled = !on && (current.length >= mass.limit || assignedOnDay(mass.day,name));
       return `<div class="workspace-person"><strong>${name}</strong>${btn(on ? recorded ? 'Ver em Presenças' : 'Retirar da escala' : 'Adicionar à escala',on && recorded ? 'tab' : 'assign',`data-id="${mass.id}" data-name="${name}" data-current="${on}" ${on && recorded ? 'data-tab="attendance"' : disabled ? 'disabled' : ''}`)}</div>`;
     };

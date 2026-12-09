@@ -93,7 +93,7 @@ export function createApp({store,periodId,now=Date.now}){
     const canRead=notice=>!notice.audience || notice.audience.some(role=>account.manages.includes(role) || account.role===role);
     const reportNotices=state.reportNotices.filter(canRead);
     const coordinatorLog=Object.fromEntries(Object.entries(state.coordinatorLog).filter(([,entry])=>!entry.audience || entry.audience.some(role=>account.manages.includes(role))));
-    const common={reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
+    const common={assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
     return {period,account:{pastoralNotices:true,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
@@ -102,7 +102,7 @@ export function createApp({store,periodId,now=Date.now}){
     const others=new Set(assigned(state,mass.id));
     for (const person of Object.keys(state.availability)) if (selected(state,person).includes(mass.id)) others.add(person);
     others.delete(name);
-    require([...others].filter(person=>(all.find(item=>item.name===person)?.role ?? 'Cerimoniários')===role).length<limits[role],'Sem vagas para esta missa.',409);
+    require([...others].filter(person=>(all.find(item=>item.name===person)?.role ?? state.assignmentRoles?.[person] ?? 'Cerimoniários')===role).length<limits[role],'Sem vagas para esta missa.',409);
     require(!period.masses.some(item=>item.day===mass.day && item.id!==mass.id && assigned(state,item.id).includes(name)),'Você já está na escala de outra missa neste dia.',409);
   }
   function record(state,kind,id,name,actor,detail){
@@ -174,7 +174,16 @@ export function createApp({store,periodId,now=Date.now}){
     if (action==='assign' || action==='attendance'){
       const mass=massFor(p.id);
       const members=assigned(state,mass.id);
-      require(target,'Cerimoniário inválido.',404);
+      if (!target && action==='assign' && p.current===true && members.includes(p.name)){
+        const role=state.assignmentRoles?.[p.name] ?? 'Cerimoniários';
+        require(account.manages.includes(role),'Esta pessoa pertence a outra pastoral.',403);
+        state.assignments[mass.id]=members.filter(person=>person!==p.name);
+        if (state.availability[p.name]) state.availability[p.name]=selected(state,p.name).filter(id=>id!==mass.id);
+        const detail='Retirada da escala · '+p.name+' · '+massText(mass);
+        record(state,'schedule',mass.id,p.name,name,detail);
+        return detail;
+      }
+      require(target,'Servidor não encontrado no cadastro.',404);
       if (action==='assign'){
         const inSchedule=members.includes(targetName);
         require(inSchedule===p.current,'A escala mudou. Confira a lista antes de alterar.',409);
@@ -182,7 +191,7 @@ export function createApp({store,periodId,now=Date.now}){
           require(!hasHistory(state,mass.id,targetName),'Este registro já tem histórico de presença.',409);
           state.assignments[mass.id]=members.filter(item=>item!==targetName);
         } else {
-          require(members.filter(person=>(all.find(item=>item.name===person)?.role ?? 'Cerimoniários')===target.role).length<limits[target.role] && (['Coroinhas','Acólitos'].includes(target.role) || selected(state,targetName).includes(mass.id)),'Sem vaga ou disponibilidade para adicionar.',409);
+          require(members.filter(person=>(all.find(item=>item.name===person)?.role ?? state.assignmentRoles?.[person] ?? 'Cerimoniários')===target.role).length<limits[target.role] && (['Coroinhas','Acólitos'].includes(target.role) || selected(state,targetName).includes(mass.id)),'Sem vaga ou disponibilidade para adicionar.',409);
           require(!period.masses.some(item=>item.day===mass.day && assigned(state,item.id).includes(targetName)),'A pessoa já serve neste dia.',409);
           state.assignments[mass.id]=[...members,targetName];
         }
@@ -296,7 +305,7 @@ export function createApp({store,periodId,now=Date.now}){
     }),
     change: (token,action,p)=>runExclusive(async()=>{
       // Refresh rows before sheet edits, since an administrator can reorder them.
-      const all=await accounts(action==='contact' || action==='register');
+      const all=await accounts(action==='contact' || action==='register' || action==='assign');
       const next=await db();
       const account=identify(token,next,all);
       const state=monthState(next);
@@ -318,6 +327,12 @@ export function createApp({store,periodId,now=Date.now}){
       }
       populateAlerts(state,time);
       const message=await mutate(state,account,all,action,p,time);
+      if (['availability','join-mass','assign'].includes(action)){
+        state.assignmentRoles ||= {};
+        for (const person of all){
+          if (person.role && Object.values(state.assignments).some(members=>members.includes(person.name))) state.assignmentRoles[person.name]=person.role;
+        }
+      }
       if (action!=='contact') await commit(next);
       return {...project(state,account,all,time),message};
     }),

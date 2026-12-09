@@ -126,4 +126,17 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   await assign(eric,'Ana');
   for (const action of ['availability','join-mass','leave-mass','assign']) await assert.rejects(app.change(member.token,action,{id,ids:[id]}),{status:403});
   assert.equal((await app.get(member.token)).state.assignments[id].length,9);
+  tabs[3].splice(tabs[3].findIndex(row=>row[0]==='Ana'),1);
+  const remove=(token,name)=>app.change(token,'assign',{id,name,current:true});
+  await assert.rejects(remove(gabriel.token,'Ana'),{status:403});
+  await remove(eric.token,'Ana');
+  const legacyName='Heitor Gabriel da Silva Reis';
+  const month=saved.periods['2027-01'];
+  month.assignments[id].push(legacyName);
+  month.availability[legacyName]=[id];
+  month.alerts[id+'|'+legacyName]={id,name:legacyName};
+  const restarted=createApp({store,periodId:'2027-01',now:()=>Date.parse('2026-12-01')});
+  const cleaned=await restarted.change(gabriel.token,'assign',{id,name:legacyName,current:true});
+  assert.ok(!cleaned.state.assignments[id].includes(legacyName));
+  assert.deepEqual(cleaned.state.availability[legacyName],[]);
 });
