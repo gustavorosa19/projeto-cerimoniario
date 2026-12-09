@@ -315,7 +315,28 @@ function whatsappPanel(){
   }).join('')}</section>`).join('');
   return `<div class="coord-workspace"><section class="workspace-hero whatsapp-hero"><div><h2 id="coord-whatsapp" tabindex="-1">${whatsappPendingOnly ? 'WhatsApps pendentes' : 'Confirmações por WhatsApp'}</h2><p class="sub small">Abra a mensagem pronta, envie pelo WhatsApp e registre o envio aqui.</p></div><div class="workspace-filter">${changeFilter}</div></section><div class="workspace-counts">${pill(`${ready} prontas para enviar`,'good')}${pill(`${pending.length-ready} pendentes sem número`,'pending')}${pill(`${sent.length} enviadas`)}</div>${groupList || '<p class="workspace-empty">Nenhuma confirmação pendente de envio.</p>'}</div>`;
 }
+function youthSchedule(){
+  const cards=dayMasses(day).map(mass=>{
+    const roster=fullRoster(mass.id);
+    const groups=account.manages.map(role=>{
+      const limit=period.limits[role];
+      const members=directory.filter(person=>person.role===role);
+      const current=roster.filter(name=>serviceRole(name)===role);
+      const eligible=members.filter(({name})=>!dayMasses(day).some(item=>fullRoster(item.id).includes(name)));
+      const rows=current.map(name=>`<div class="workspace-person"><strong>${name}</strong>${hasAttendanceHistory(mass.id,name) ? pill('Presença registrada') : btn('Retirar da escala','assign',`data-id="${mass.id}" data-name="${name}" data-current="true"`)}</div>`).join('');
+      let picker;
+      if (current.length>=limit) picker='<p class="small">Todas as vagas desta função estão preenchidas.</p>';
+      else if (!members.length) picker=`<p class="small">Nenhum servidor cadastrado nesta função.</p>${btn('Cadastrar servidor','tab','data-tab="register"')}`;
+      else if (!eligible.length) picker='<p class="small">Todos os servidores desta função já estão escalados neste dia.</p>';
+      else picker=`<form data-schedule-mass="${mass.id}" class="stack"><label>${role==='Coroinhas' ? 'Escolher coroinha' : 'Escolher acólito'}<select name="person" required><option value="">Selecione o nome</option>${eligible.map(({name})=>`<option>${name}</option>`).join('')}</select></label><div><button class="btn primary" type="submit">Adicionar à missa</button></div></form>`;
+      return `<section class="stack"><h4>${role} · ${current.length} de ${limit}</h4>${rows}${picker}</section>`;
+    }).join('');
+    return `<article class="card workspace-card stack"><h3>${massLabel(mass)}</h3>${groups}</article>`;
+  }).join('');
+  return `<div class="grid workspace-grid">${calendar('youth')}<section class="stack"><h2 id="day-heading" tabindex="-1">${dayLabel(day)}</h2>${cards || '<p>Nenhuma missa prevista neste dia.</p>'}</section></div>`;
+}
 function schedule(){
+  if (account.manages.includes('Coroinhas') && account.manages.includes('Acólitos')) return youthSchedule();
   const todayMasses = dayMasses(day);
   const uncovered = todayMasses.filter(mass=>!assigned(mass.id).length).length;
   const vacancy = todayMasses.reduce((total,mass)=>total+mass.limit-assigned(mass.id).length,0);
@@ -365,7 +386,7 @@ function render(){
   const tabs = admin ? [['report','Resumo'],['schedule','Montar escala'],['attendance',`Presenças${badge}`],['whatsapp','WhatsApp'],['register','Cadastros']] : !canSignup() ? [['mine','Minha escala'],['calendar','Calendário']] : [['availability','Disponibilidade'],['mine',`Presença${badge}`],['calendar','Calendário']];
   const panel = {register:registration,report:roster,schedule,attendance:adminAttendance,whatsapp:whatsappPanel,availability,mine:myMasses,calendar:groupCalendar}[tab];
   const headings = {availability:`Disponibilidade · ${monthLabel()}`,mine:'Minhas missas',calendar:`Calendário de ${period.label}`};
-  const scopes=admin && account.manages.length>1 ? '<div class="tools">'+account.manages.map(role=>btn(role,'scope',`data-scope="${role}" aria-pressed="${selectedRole===role}"`)).join('')+'</div>' : '';
+  const scopes=admin && tab!=='schedule' && account.manages.length>1 ? '<div class="tools">'+account.manages.map(role=>btn(role,'scope',`data-scope="${role}" aria-pressed="${selectedRole===role}"`)).join('')+'</div>' : '';
   const nav = `<nav aria-label="Páginas do perfil" class="tabs">${tabs.map(([key,label])=>btn(label,'tab',`data-tab="${key}" ${key === tab ? 'aria-current="page"' : ''}`)).join('')}</nav>`;
   root.innerHTML = showReceipt ? `${notice()}${nav}` : `<h1 class="page-title">${admin ? 'Painel da coordenação' : headings[tab]}</h1>${admin ? nav+scopes : ''}${notice()}${panel()}${admin ? '' : nav}`;
   if (focusDay) root.querySelector(`[data-day="${focusDay}"]`)?.focus();

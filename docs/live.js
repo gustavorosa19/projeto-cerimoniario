@@ -132,6 +132,7 @@ document.addEventListener('submit',event=>{
     },true,control);
   }
   if (!user) return;
+  if (target.dataset.scheduleMass) return change('assign',{id:target.dataset.scheduleMass,name:data.get('person'),current:false},control);
   if (target.id==='registration-form'){
     const role=data.get('role');
     return run(async()=>{

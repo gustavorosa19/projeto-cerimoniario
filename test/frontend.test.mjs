@@ -33,4 +33,11 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
   assert.match(root.innerHTML,/07\/02 a 15\/02 · Matriz/);
   assert.equal(run('eventsOn(15).length'),1);
   assert.equal(run('eventsOn(16).length'),0);
+  snapshot.account={name:'Eric',admin:true,role:'Cerimoniários',manages:['Coroinhas','Acólitos']};
+  snapshot.people=[{name:'Maria',role:'Coroinhas'},{name:'João',role:'Acólitos'}];
+  context.youthSnapshot=snapshot;
+  run("applySnapshot(youthSnapshot); switchRole(true); day=6; openView('schedule')");
+  assert.match(root.innerHTML,/Escolher coroinha<select[^<]*<option[^>]*>Selecione o nome<\/option><option>Maria/);
+  assert.match(root.innerHTML,/Escolher acólito<select[^<]*<option[^>]*>Selecione o nome<\/option><option>João/);
+  assert.match(root.innerHTML,/data-schedule-mass="6-1"/);
 });
