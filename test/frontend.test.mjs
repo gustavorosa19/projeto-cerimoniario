@@ -52,4 +52,13 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
     assert.match(decodeURIComponent(root.innerHTML),/urgência familiar ou médica/);
     assert.match(root.innerHTML,/wa.me\/5511999990000/);
   }
+  snapshot.period=createPeriod('2027-01');
+  snapshot.state.reportNotices=[{day:15,text:'Solenidade de exemplo',time:'19:00',place:'Matriz'}];
+  for (const [admin,role,view] of [[true,'Cerimoniários','schedule'],[true,'Coroinhas','schedule'],[false,'Guardiãs','availability'],[false,'Acólitos','calendar']]){
+    snapshot.account={name:'Pessoa',role,admin,manages:admin && role==='Coroinhas' ? ['Coroinhas','Acólitos'] : admin ? [role] : []};
+    run(`applySnapshot(youthSnapshot); switchRole(${admin}); day=15; openView('${view}')`);
+    assert.match(root.innerHTML,/data-day="15" >15<small>Evento/);
+    assert.match(root.innerHTML,/Solenidade de exemplo/);
+    assert.match(root.innerHTML,/15\/01 · 19:00 · Matriz/);
+  }
 });

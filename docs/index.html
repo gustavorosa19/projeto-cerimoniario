@@ -163,14 +163,14 @@ function calendar(mode){
     const mine = showSchedule && Boolean(assignedOnDay(number,user));
     const covered = coverageMode ? options.filter(mass=>assigned(mass.id).length).length : 0;
     const coverage = !coverageMode || !options.length ? '' : covered === 0 ? 'coverage-none' : covered === options.length ? 'coverage-full' : 'coverage-some';
-    const eventCount=showSchedule ? eventsOn(number).length : 0;
+    const eventCount=eventsOn(number).length;
     const description = `${dayLabel(number)}${options.length ? '' : ', sem missa'}${marks ? ', horário selecionado' : ''}${scheduled ? `, ${scheduled} na escala` : ''}${mine ? ', você está na escala' : ''}${coverage ? `, ${covered} de ${options.length} missas com servidores` : ''}`;
     const caption = coverage ? `${covered}/${options.length}` : marks ? '✓' : scheduled ? `${scheduled}${mine ? ' ✓' : ''}` : '';
     return `<button class="day ${marks || mine ? 'marked' : ''}${coverage ? ` ${coverage}` : ''}" aria-label="${description}${eventCount ? ', com evento' : ''}" aria-pressed="${day===number}" data-action="day" data-day="${number}" ${options.length || eventCount ? '' : 'disabled'}>${number}${eventCount ? '<small>Evento</small>' : ''}${caption ? `<small>${caption}</small>` : ''}</button>`;
   }).join('');
   const blank = '<div aria-hidden="true"></div>';
   const coverageLegend = '<ul class="coord-legend"><li style="--legend:#c37663">Nenhuma</li><li style="--legend:#c99b3a">Algumas</li><li style="--legend:#539567">Todas</li><li>Sem missa</li></ul>';
-  return `<section class="card${coverageMode ? ' coord-calendar' : ''}"><div class="card-head">${showSchedule ? '' : `<h2>${monthLabel()}</h2>`}<p class="sub small">${coverageMode ? 'Missas com servidores por dia.' : showSchedule ? 'Toque em um dia para ver os nomes e as vagas por missa.' : 'Escolha uma data para ver as missas.'}</p></div><div class="week" aria-hidden="true">${['D','S','T','Q','Q','S','S'].map(label=>`<span>${label}</span>`).join('')}</div><div class="cal">${blank.repeat(dayOfWeek(1))}${cells}${blank.repeat(6-dayOfWeek(period.days))}</div>${coverageMode ? coverageLegend : `<div class="legend small">${useDraft ? '<span>Horário selecionado</span>' : ''}<span>Sem missa às segundas</span></div>`}${showSchedule ? '<p class="small space">O número abaixo do dia mostra quantas pessoas estão na escala. O ✓ indica que você está escalado.</p>' : ''}</section>`;
+  return `<section class="card${coverageMode ? ' coord-calendar' : ''}"><div class="card-head">${showSchedule ? '' : `<h2>${monthLabel()}</h2>`}<p class="sub small">${coverageMode ? 'Missas com servidores por dia.' : showSchedule ? 'Toque em um dia para ver os nomes e as vagas por missa.' : 'Escolha uma data para ver as missas.'}</p></div><div class="week" aria-hidden="true">${['D','S','T','Q','Q','S','S'].map(label=>`<span>${label}</span>`).join('')}</div><div class="cal">${blank.repeat(dayOfWeek(1))}${cells}${blank.repeat(6-dayOfWeek(period.days))}</div>${coverageMode ? coverageLegend : `<div class="legend small">${useDraft ? '<span>Horário selecionado</span>' : ''}<span>Sem missa às segundas</span></div>`}${showSchedule ? '<p class="small space">O número abaixo do dia mostra quantas pessoas estão na escala. O ✓ indica que você está escalado.</p>' : ''}${calendarNotices()}</section>`;
 }
 function availability(){
   const different = draft.size !== selected(user).length || selected(user).some(id => !draft.has(id));
@@ -207,10 +207,10 @@ function calendarNotices(){
   const items=[...eventsOn(day),...state.reportNotices.filter(item=>!item.day)];
   if (!items.length) return '';
   const entries=items.map(item=>`<article class="mass"><strong>${safeText(item.text)}</strong><p class="small">${[noticeDate(item),item.time,item.place].filter(Boolean).map(safeText).join(' · ')}</p></article>`);
-  return '<section class="stack"><h3>Avisos</h3>'+entries.join('')+'</section>';
+  return '<section class="stack space"><h3>Avisos · '+dateLabel(day)+'</h3>'+entries.join('')+'</section>';
 }
 function groupCalendar(){
-  return `<div class="grid">${calendar('group')}<section class="card day-schedule"><div class="card-head"><h2 id="day-heading" tabindex="-1">${dayLabel(day)}</h2><p class="sub small">${canSignup() ? 'Coloque seu nome em uma missa com vaga. Você pode servir uma vez por dia.' : 'Consulte os servidores escalados para cada missa.'}</p></div>${calendarNotices()}<div class="stack">${dayMasses(day).map(mass=>{
+  return `<div class="grid">${calendar('group')}<section class="card day-schedule"><div class="card-head"><h2 id="day-heading" tabindex="-1">${dayLabel(day)}</h2><p class="sub small">${canSignup() ? 'Coloque seu nome em uma missa com vaga. Você pode servir uma vez por dia.' : 'Consulte os servidores escalados para cada missa.'}</p></div><div class="stack">${dayMasses(day).map(mass=>{
     const roster = assigned(mass.id);
     const available = participants(mass.id).map(person=>person.name).filter(name=>!roster.includes(name));
     const open = mass.limit - roster.length - available.length;
