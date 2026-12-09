@@ -293,6 +293,19 @@ function reportNoticesPanel(){
   const notices = orderedReportNotices().map(item=>`<article class="mass row wrap"><div><p>${safeText(item.text)}</p><p class="small">${[noticeDate(item),item.time,item.place].filter(Boolean).map(safeText).join(' · ')}</p></div>${btn('Remover aviso','remove-report-notice',`data-id="${item.id}"`)}</article>`).join('');
   return `<section class="stack savebar"><div><h2>Avisos do mês</h2><p class="sub small">Os avisos aparecem no calendário dos servidores e no relatório mensal.</p></div><form data-report-notice class="stack"><div class="tools"><label>Início<select name="day"><option value="">Aviso geral</option>${options}</select></label><label>Término opcional<select name="endDay"><option value="">Mesmo dia</option>${options}</select></label><label>Horário opcional<input type="time" name="time"></label><label>Local opcional<input name="place" type="text" maxlength="35"></label></div><label>Aviso<input name="text" type="text" maxlength="160" placeholder="Ex.: Formação mensal" required></label><div><button class="btn" type="submit">Adicionar aviso</button><p class="small error-text" data-report-notice-feedback role="status"></p></div></form>${notices || '<p class="small">Nenhum aviso registrado.</p>'}</section>`;
 }
+function reminderPanel(){
+  if (!['Guardiãs','Cerimoniários'].includes(selectedRole)) return '';
+  const tomorrow=Math.floor(now()/1440)+2;
+  if (tomorrow<1 || tomorrow>period.days) return '<section class="card"><h2>Lembretes da véspera</h2><p>A data de amanhã está fora do mês desta escala.</p></section>';
+  const pastoral=selectedRole==='Guardiãs' ? 'das guardiãs' : 'dos cerimoniários';
+  const entries=dayMasses(tomorrow).flatMap(mass=>assigned(mass.id).map(name=>{
+    const phone=state.contacts[name];
+    const text=`Olá, ${name}! Lembramos que você está na escala ${pastoral} para a missa de amanhã, ${dateLabel(tomorrow)}, às ${mass.time}, na ${mass.place}. Em caso de urgência familiar ou médica que impeça sua presença, avise a coordenação ${pastoral} assim que possível.`;
+    const send=phone ? `<a class="btn primary" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">Abrir lembrete no WhatsApp</a>` : pill('Falta cadastrar o WhatsApp','pending');
+    return `<article class="mass stack"><strong>${name}</strong><p>${massLabel(mass)}</p><div>${send}</div></article>`;
+  }));
+  return `<section class="card stack"><h2>Lembretes da véspera · ${dateLabel(tomorrow)}</h2>${entries.join('') || '<p>Nenhum servidor desta pastoral escalado para amanhã.</p>'}</section>`;
+}
 function whatsappPanel(){
   const names = people.map(({name})=>name);
   const pending = names.filter(whatsappPending);
@@ -313,7 +326,7 @@ function whatsappPanel(){
     const preview = answered ? `<details class="receipt"><summary>Ver mensagem</summary><p style="white-space:pre-wrap">${safeText(confirmationText(name))}</p></details>` : '';
     return `<article class="whatsapp-person"><div class="whatsapp-main"><div><h3>${name}</h3>${displayPhone}${wasSent ? actorLine('whatsapp',name) : ''}</div>${status}</div>${answered && phone ? `<div class="tools whatsapp-actions">${open}${mark}</div>` : ''}<div class="tools whatsapp-actions">${preview}${contact}</div></article>`;
   }).join('')}</section>`).join('');
-  return `<div class="coord-workspace"><section class="workspace-hero whatsapp-hero"><div><h2 id="coord-whatsapp" tabindex="-1">${whatsappPendingOnly ? 'WhatsApps pendentes' : 'Confirmações por WhatsApp'}</h2><p class="sub small">Abra a mensagem pronta, envie pelo WhatsApp e registre o envio aqui.</p></div><div class="workspace-filter">${changeFilter}</div></section><div class="workspace-counts">${pill(`${ready} prontas para enviar`,'good')}${pill(`${pending.length-ready} pendentes sem número`,'pending')}${pill(`${sent.length} enviadas`)}</div>${groupList || '<p class="workspace-empty">Nenhuma confirmação pendente de envio.</p>'}</div>`;
+  return `<div class="coord-workspace">${reminderPanel()}<section class="workspace-hero whatsapp-hero"><div><h2 id="coord-whatsapp" tabindex="-1">${whatsappPendingOnly ? 'WhatsApps pendentes' : 'Confirmações por WhatsApp'}</h2><p class="sub small">Abra a mensagem pronta, envie pelo WhatsApp e registre o envio aqui.</p></div><div class="workspace-filter">${changeFilter}</div></section><div class="workspace-counts">${pill(`${ready} prontas para enviar`,'good')}${pill(`${pending.length-ready} pendentes sem número`,'pending')}${pill(`${sent.length} enviadas`)}</div>${groupList || '<p class="workspace-empty">Nenhuma confirmação pendente de envio.</p>'}</div>`;
 }
 function youthSchedule(){
   const cards=dayMasses(day).map(mass=>{

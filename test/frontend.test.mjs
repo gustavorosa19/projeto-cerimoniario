@@ -40,4 +40,16 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
   assert.match(root.innerHTML,/Escolher coroinha<select[^<]*<option[^>]*>Selecione o nome<\/option><option>Maria/);
   assert.match(root.innerHTML,/Escolher acólito<select[^<]*<option[^>]*>Selecione o nome<\/option><option>João/);
   assert.match(root.innerHTML,/data-schedule-mass="6-1"/);
+  assert.equal(run('reminderPanel()'),'');
+  for (const role of ['Guardiãs','Cerimoniários']){
+    snapshot.account.manages=[role];
+    snapshot.people=[{name:'Ana',role}];
+    snapshot.state.serverTime=-10;
+    snapshot.state.assignments={'1-0':['Ana']};
+    snapshot.state.contacts={Ana:'5511999990000'};
+    run("applySnapshot(youthSnapshot); switchRole(true); openView('whatsapp')");
+    assert.match(root.innerHTML,/Lembretes da véspera · 01\/02/);
+    assert.match(decodeURIComponent(root.innerHTML),/urgência familiar ou médica/);
+    assert.match(root.innerHTML,/wa.me\/5511999990000/);
+  }
 });
