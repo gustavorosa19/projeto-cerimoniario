@@ -175,6 +175,12 @@ function calendar(mode){
   const coverageLegend = '<ul class="coord-legend"><li style="--legend:#c37663">Nenhuma</li><li style="--legend:#c99b3a">Algumas</li><li style="--legend:#539567">Todas</li><li>Sem missa</li></ul>';
   return `<section class="card${coverageMode ? ' coord-calendar' : ''}"><div class="card-head">${showSchedule ? '' : `<h2>${monthLabel()}</h2>`}<p class="sub small">${coverageMode ? 'Missas com servidores por dia.' : showSchedule ? 'Toque em um dia para ver os nomes e as vagas por missa.' : 'Escolha uma data para ver as missas.'}</p></div><div class="week" aria-hidden="true">${['D','S','T','Q','Q','S','S'].map(label=>`<span>${label}</span>`).join('')}</div><div class="cal">${blank.repeat(dayOfWeek(1))}${cells}${blank.repeat(6-dayOfWeek(period.days))}</div>${coverageMode ? coverageLegend : `<div class="legend small">${useDraft ? '<span>Horário selecionado</span>' : ''}<span>Sem missa às segundas</span></div>`}${showSchedule ? '<p class="small space">O número abaixo do dia mostra quantas pessoas estão na escala. O ✓ indica que você está escalado.</p>' : ''}${useDraft ? '' : calendarNotices()}</section>`;
 }
+function rosterByRole(mass){
+  return Object.entries(period.limits || {'Cerimoniários':mass.limit}).map(([role,limit])=>{
+      const members=fullRoster(mass.id).filter(name=>serviceRole(name)===role);
+      return `<span class="small" style="display:block"><strong>${role} (${members.length}/${limit})</strong> · ${members.join(', ') || 'Ninguém escalado'}</span>`;
+    }).join('');
+}
 function availability(){
   const different = draft.size !== selected(user).length || selected(user).some(id => !draft.has(id));
   const wasSent = Object.hasOwn(state.availability,user);
@@ -182,9 +188,10 @@ function availability(){
   const choices = dayMasses(day).map(mass=>{
     const blocked = !selected(user).includes(mass.id) && startsAt(mass)<=now() ? 'Inscrições encerradas' : choiceBlock(mass,user);
     const picked = draft.has(mass.id);
-    const occupied = participants(mass.id).length;
-    const detail = blocked || (assigned(mass.id).includes(user) ? 'Você está na escala' : '');
-    return `<label class="mass choice ${picked ? 'picked' : ''} ${mass.place === 'Capela' && !picked ? 'chapel' : ''}"><input type="radio" name="mass-for-day" data-choice="${mass.id}" ${picked ? 'checked' : ''} ${blocked ? 'disabled' : ''}><span>${massLabel(mass)}<span class="small" style="display:block">${occupied} de ${mass.limit} vagas ocupadas${detail ? ` · ${detail}` : ''}</span></span></label>`;
+    const free=Math.max(0,mass.limit-participants(mass.id).length);
+    const vacancies=free===0 ? 'Sem vagas' : free===1 ? '1 vaga livre' : free+' vagas livres';
+    const detail = assigned(mass.id).includes(user) ? 'Você está na escala' : blocked==='Sem vagas' ? '' : blocked;
+    return `<label class="mass choice ${picked ? 'picked' : ''} ${mass.place === 'Capela' && !picked ? 'chapel' : ''}"><input type="radio" name="mass-for-day" data-choice="${mass.id}" ${picked ? 'checked' : ''} ${blocked ? 'disabled' : ''}><span>${massLabel(mass)}<span class="small" style="display:block">${account.role} · ${vacancies}${detail ? ` · ${detail}` : ''}</span>${rosterByRole(mass)}</span></label>`;
   }).join('');
   const inSchedule = assignedOnDay(day,user);
   const canClear = dayMasses(day).some(mass=>draft.has(mass.id));
@@ -219,10 +226,7 @@ function groupCalendar(){
     const open = mass.limit - roster.length - available.length;
     const blocked = signupBlock(mass,user);
     const joined = roster.includes(user);
-    const names = Object.entries(period.limits || {'Cerimoniários':mass.limit}).map(([role,limit])=>{
-      const members=fullRoster(mass.id).filter(name=>serviceRole(name)===role);
-      return `<p class="small"><strong>${role} (${members.length}/${limit})</strong> · ${members.join(', ') || 'Ninguém escalado'}</p>`;
-    }).join('');
+    const names = rosterByRole(mass);
     const signups = available.length ? `<p class="small"><strong>Informaram disponibilidade</strong> · ${available.join(', ')}</p>` : '';
     const action = !canSignup() ? '' : joined ? (blocked || hasAttendanceHistory(mass.id,user) ? pill('Você está na escala','good') : btn('Tirar meu nome','leave-mass',`data-id="${mass.id}"`)) : blocked ? `<p class="small signup-block">${blocked}</p>` : btn('Colocar meu nome','join-mass',`data-id="${mass.id}"`,'gold');
     return `<article class="mass church-slot ${mass.place === 'Capela' ? 'chapel' : ''}"><div class="row wrap"><div><h3>${massLabel(mass)}</h3>${names}${signups}</div>${canSignup() ? pill(`${Math.max(0,open)} de ${mass.limit} vagas livres`) : ''}</div><div class="space">${action}</div></article>`;

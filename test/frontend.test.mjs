@@ -61,4 +61,15 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
     assert.match(root.innerHTML,/Solenidade de exemplo/);
     assert.match(root.innerHTML,/15\/01 · 19:00 · Matriz/);
   }
+  snapshot.people=[{name:'Ana',role:'Guardiãs'},{name:'Bia',role:'Guardiãs'},{name:'João',role:'Acólitos'}];
+  snapshot.state.assignments={'3-0':['Ana','Bia','João']};
+  for (const role of ['Guardiãs','Cerimoniários']){
+    snapshot.account={name:'Pessoa',role,admin:false,manages:[]};
+    run("applySnapshot(youthSnapshot); switchRole(false); day=3; render()");
+    const first=root.innerHTML.split('data-choice="3-0"')[1].split('</label>')[0];
+    assert.match(first,/Guardiãs \(2\/2\)<\/strong> · Ana, Bia/);
+    assert.match(first,/Acólitos \(1\/4\)<\/strong> · João/);
+    if (role==='Guardiãs') assert.match(first,/disabled[\s\S]*Guardiãs · Sem vagas/);
+    else assert.match(first,/Cerimoniários · 2 vagas livres/);
+  }
 });
