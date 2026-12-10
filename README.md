@@ -14,7 +14,7 @@ Para um cadastro direto na planilha, deixe a coluna C vazia e reserve a coluna E
 
 O calendário abre no mês vigente pelo horário de Brasília. Antes do início do projeto, mostra o primeiro mês configurado, por padrão janeiro de 2027. A virada mantém os registros de cada mês separados.
 
-Em **Coordenação → Resumo**, escolha o primeiro dos quatro dias de inscrição e clique em **Salvar prazo**. Para preparar a próxima escala com antecedência, use o botão do próximo mês antes de salvar o prazo. Os servidores também podem alternar entre os dois meses. A abertura ocorre à meia-noite do primeiro dia e o encerramento à meia-noite após o quarto dia. Enquanto o mês aguarda a definição das datas ou está fora do prazo, o calendário continua disponível para consulta e a presença segue seus horários habituais.
+Em **Coordenação → Resumo**, escolha o mês, a data de abertura e a duração em dias da sua pastoral. Clique em **Salvar prazo**. A data de abertura conta como o primeiro dia. A disponibilidade encerra à meia-noite após o último dia, pelo horário de Brasília. Coroinhas e Acólitos compartilham um prazo. Cerimoniários e Guardiãs têm prazos próprios. Um prazo já salvo na versão anterior continua valendo até a respectiva coordenação definir outro para aquele mês.
 
 ## Publicar com Google Apps Script
 

@@ -63,6 +63,8 @@ export function createApp({store,periodId,now=Date.now}){
     return clock(period,parts);
   }
   const isOpen=window=>Boolean(window && today>=window.start && today<=window.end);
+  const pastoral=role=>['Coroinhas','Acólitos'].includes(role) ? 'Coroinhas e Acólitos' : role;
+  const signupFor=(state,role)=>role ? state.signupWindows?.[pastoral(role)] ?? state.signupWindow ?? null : null;
   let accountCache;
   let accountExpiry=0;
   let database;
@@ -113,7 +115,12 @@ export function createApp({store,periodId,now=Date.now}){
     const canRead=notice=>!notice.audience || notice.audience.some(role=>account.manages.includes(role) || account.role===role);
     const reportNotices=state.reportNotices.filter(canRead);
     const coordinatorLog=Object.fromEntries(Object.entries(state.coordinatorLog).filter(([,entry])=>!entry.audience || entry.audience.some(role=>account.manages.includes(role))));
-    const common={currentMonth,nextMonth,signupWindow:state.signupWindow || null,signupOpen:isOpen(state.signupWindow),assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
+    const signupWindow=signupFor(state,account.role);
+    const signupByRole=Object.fromEntries(account.manages.map(role=>{
+      const window=signupFor(state,role);
+      return [role,{window,open:isOpen(window),pastoral:pastoral(role)}];
+    }));
+    const common={currentMonth,nextMonth,signupWindow,signupOpen:isOpen(signupWindow),signupByRole,assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
     return {period,account:{pastoralNotices:true,loginName:account.loginName,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
@@ -133,24 +140,32 @@ export function createApp({store,periodId,now=Date.now}){
     const {name}=account;
     if (action==='signup-window'){
       require(account.admin,'Acesso reservado à coordenação.',403);
+      const role=p.role ?? account.manages[0];
+      require(account.manages.includes(role),'Prazo reservado à coordenação desta pastoral.',403);
       const start=new Date(p.start+'T00:00:00Z');
       require(/^20\d\d-\d\d-\d\d$/.test(p.start) && Number.isFinite(start.getTime()) && start.toISOString().slice(0,10)===p.start,'Escolha uma data de abertura válida.');
-      start.setUTCDate(start.getUTCDate()+3);
+      const days=p.days===undefined ? 4 : p.days;
+      const remainingDays=(Date.UTC(period.year,period.month,0)-start.getTime())/86400000+1;
+      require(Number.isInteger(days) && days>=1,'Informe uma quantidade inteira de dias a partir de 1.');
+      require(days<=remainingDays,'O prazo deve terminar até o último dia da escala.');
+      start.setUTCDate(start.getUTCDate()+days-1);
       const end=start.toISOString().slice(0,10);
-      require(end.slice(0,7)<=period.id,'O prazo deve terminar até o último dia da escala.');
-      state.signupWindow={start:p.start,end};
+      state.signupWindows ||= {};
+      state.signupWindows[pastoral(role)]={start:p.start,end};
       return 'Prazo de disponibilidade salvo.';
     }
     const adminActions=['attendance','assign','contact','whatsapp-sent','notice-add','notice-remove'];
     if (adminActions.includes(action)) require(account.admin,'Acesso reservado à coordenação.',403);
     const target=all.find(item=>item.name===p.name);
     const targetName=target?.name;
-    if (['availability','join-mass','leave-mass','confirm','justify'].includes(action))
+    if (['confirm','justify'].includes(action))
       require(['Cerimoniários','Guardiãs'].includes(account.role),'Este perfil tem acesso de consulta.',403);
     if (target && adminActions.includes(action))
       require(account.manages.includes(target.role),'Esta pessoa pertence a outra pastoral.',403);
-    if (['availability','join-mass','leave-mass'].includes(action))
-      require(isOpen(state.signupWindow),'A disponibilidade está fechada para esta escala.',409);
+    if (['availability','join-mass','leave-mass'].includes(action)){
+      require(Object.keys(limits).includes(account.role),'Este perfil tem acesso de consulta.',403);
+      require(isOpen(signupFor(state,account.role)),'A disponibilidade está fechada para sua pastoral.',409);
+    }
     if (action==='availability'){
       require(Array.isArray(p.ids) && p.ids.length<=period.days,'Horários inválidos.');
       const ids=[...new Set(p.ids)];

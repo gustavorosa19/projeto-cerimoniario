@@ -109,7 +109,17 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   const gabriel=await login('Gabriel Mendes');
   const member=await login('Pessoa 0');
   const change=(token,action,payload)=>app.change(token,action,{periodId:'2027-01',...payload});
-  await change(eric.token,'signup-window',{start:'2026-11-30'});
+  await change(eric.token,'signup-window',{role:'Acólitos',start:'2026-11-27',days:5});
+  assert.equal((await app.get(member.token)).state.signupWindow.end,'2026-12-01');
+  assert.equal((await app.get((await login('Ana')).token)).state.signupOpen,true);
+  assert.equal((await app.get(eric.token)).state.signupOpen,false);
+  await assert.rejects(change(eric.token,'join-mass',{id:'3-0'}),{status:409});
+  await assert.rejects(change(eric.token,'signup-window',{role:'Cerimoniários',start:'2026-11-30',days:4}),{status:403});
+  for (const days of [0,1.5,2]){
+    await assert.rejects(change(eric.token,'signup-window',{start:'2027-01-31',days}),{status:400});
+  }
+  await change(gabriel.token,'signup-window',{start:'2026-11-30',days:4});
+  assert.equal((await app.get(member.token)).state.signupWindow.end,'2026-12-01');
   const event={day:4,endDay:12,text:'Novena',time:'19:00',place:'Matriz'};
   await assert.rejects(change(eric.token,'notice-add',{...event,endDay:3}),{status:400});
   await change(eric.token,'notice-add',event);
@@ -132,6 +142,7 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   for (const name of ['Sarah Maria','Mayara dos Santos']){
     const guardian=await login(name);
     assert.equal(guardian.account.role,'Guardiãs');
+    if (name==='Sarah Maria') await change(guardian.token,'signup-window',{start:'2026-11-30',days:1});
     await change(guardian.token,'join-mass',{id});
   }
   for (const name of ['Naielly Alves','Kelly']){
@@ -142,10 +153,12 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   await change(eric.token,'join-mass',{id});
   await change(gabriel.token,'join-mass',{id});
   await assert.rejects(assign(gabriel,'Pessoa 0'),{status:403});
-  for (let i=0;i<4;i++) await assign(eric,'Pessoa '+i);
+  await change(member.token,'availability',{ids:[id]});
+  for (let i=1;i<4;i++) await assign(eric,'Pessoa '+i);
   await assert.rejects(assign(eric,'Pessoa 4'),{status:409});
   await assign(eric,'Ana');
-  for (const action of ['availability','join-mass','leave-mass','assign']) await assert.rejects(change(member.token,action,{id,ids:[id]}),{status:403});
+  await assert.rejects(change(member.token,'assign',{id}),{status:403});
+  await assert.rejects(change(member.token,'confirm',{id}),{status:403});
   assert.equal((await app.get(member.token)).state.assignments[id].length,9);
   tabs[3].splice(tabs[3].findIndex(row=>row[0]==='Ana'),1);
   const remove=(token,name)=>change(token,'assign',{id,name,current:true});

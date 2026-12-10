@@ -71,7 +71,8 @@ const selected = name => state.availability[name] || [];
 const fullRoster = id => state.assignments[id] || [];
 const serviceRole = name => directory.find(person=>person.name===name)?.role ?? state.assignmentRoles?.[name] ?? 'Cerimoniários';
 const assigned = id => fullRoster(id).filter(name=>serviceRole(name)===(user==='admin' ? selectedRole : account.role));
-const canSignup = () => ['Cerimoniários','Guardiãs'].includes(account.role);
+const canSignup = () => ['Cerimoniários','Guardiãs','Coroinhas','Acólitos'].includes(account.role);
+const canReportAttendance = () => ['Cerimoniários','Guardiãs'].includes(account.role);
 const attendanceKey = (id,name) => `${id}|${name}`;
 const dayMasses = day => masses.filter(mass => mass.day === day);
 const assignedOnDay = (day,name) => dayMasses(day).find(mass => assigned(mass.id).includes(name));
@@ -181,14 +182,18 @@ function rosterByRole(mass){
       return `<span class="small" style="display:block"><strong>${role} (${members.length}/${limit})</strong> · ${members.join(', ') || 'Ninguém escalado'}</span>`;
     }).join('');
 }
-function windowText(){
-  const dates=state.signupWindow;
-  if (!dates) return 'Disponibilidade fechada. A coordenação ainda vai definir os quatro dias de inscrição.';
+function windowText(dates=state.signupWindow,open=state.signupOpen){
+
+  if (!dates) return 'Disponibilidade fechada. A coordenação ainda vai definir o período de inscrição.';
   const format=date=>date.split('-').reverse().join('/');
-  return 'Disponibilidade '+(state.signupOpen ? 'aberta' : 'fechada')+'. Período de inscrição de '+format(dates.start)+' a '+format(dates.end)+', inclusive, pelo horário de Brasília.';
+  return 'Disponibilidade '+(open ? 'aberta' : 'fechada')+'. Período de inscrição de '+format(dates.start)+' a '+format(dates.end)+', inclusive, pelo horário de Brasília.';
 }
 function windowForm(){
-  return `<form id="signup-window" class="card stack"><h2>Disponibilidade de ${period.label}</h2><p class="small">${windowText()}</p><label>Primeiro dos quatro dias <input type="date" name="start" value="${state.signupWindow?.start || ''}" required></label><button type="submit" class="btn primary">Salvar prazo</button></form>`;
+  const scope=state.signupByRole?.[selectedRole];
+  const dates=scope ? scope.window : state.signupWindow;
+  const days=dates ? (Date.parse(dates.end)-Date.parse(dates.start))/86400000+1 : 4;
+
+  return `<form id="signup-window" class="card stack"><h2>Disponibilidade · ${scope?.pastoral || selectedRole} · ${period.label}</h2><p class="small">${windowText(dates,scope?.open ?? state.signupOpen)}</p><label>Data de abertura <input type="date" name="start" value="${dates?.start || ''}" required></label><label>Duração em dias (incluindo o primeiro dia)<input type="number" name="days" min="1" step="1" value="${days}" required></label><button type="submit" class="btn primary">Salvar prazo</button></form>`;
 }
 function availability(){
   if (!state.signupOpen) return groupCalendar();
@@ -248,7 +253,7 @@ function groupCalendar(){
 }
 function myMasses(){
   const mine = masses.filter(mass => assigned(mass.id).includes(user));
-  if (!canSignup()) return '<section class="card stack"><h2>Minha escala</h2>'+ (mine.map(mass=>`<p>${dayLabel(mass.day)} · ${massLabel(mass)}</p>`).join('') || '<p>Você ainda não tem missas na escala deste mês.</p>')+'</section>';
+  if (!canReportAttendance()) return '<section class="card stack"><h2>Minha escala</h2>'+ (mine.map(mass=>`<p>${dayLabel(mass.day)} · ${massLabel(mass)}</p>`).join('') || '<p>Você ainda não tem missas na escala deste mês.</p>')+'</section>';
   const unassigned = masses.filter(mass=>selected(user).includes(mass.id) && !assigned(mass.id).includes(user));
   const outside = unassigned.map(mass=>`<article class="mass"><h3>${dateLabel(mass.day)} · ${massLabel(mass)}</h3><p class="small">Disponibilidade enviada. Esta missa está fora da sua escala.</p></article>`).join('');
   return `${alertsPanel(false)}<section class="card stack"><h2>Minhas missas</h2>${mine.length || outside ? mine.map(mass=>{
@@ -420,7 +425,7 @@ function render(){
   const monthNav=otherMonth ? '<div class="tools"><strong>'+monthLabel()+'</strong>'+btn('Ver '+new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(otherMonth+'-01T00:00:00Z')),'month','data-month="'+otherMonth+'"')+'</div>' : '';
   const outstanding = masses.reduce((count,mass)=>count + assigned(mass.id).filter(name => (admin || name === user) && ['overdue','review'].includes(status(mass,name))).length,0);
   const badge = outstanding ? ` (${outstanding})` : '';
-  const tabs = admin ? [['report','Resumo'],['schedule','Montar escala'],['attendance',`Presenças${badge}`],['whatsapp','WhatsApp'],['register','Cadastros']] : !canSignup() ? [['mine','Minha escala'],['calendar','Calendário']] : [['availability','Disponibilidade'],['mine',`Presença${badge}`],['calendar','Calendário']];
+  const tabs = admin ? [['report','Resumo'],['schedule','Montar escala'],['attendance',`Presenças${badge}`],['whatsapp','WhatsApp'],['register','Cadastros']] : !canSignup() ? [['mine','Minha escala'],['calendar','Calendário']] : [['availability','Disponibilidade'],['mine',canReportAttendance() ? `Presença${badge}` : 'Minha escala'],['calendar','Calendário']];
   const panel = {register:registration,report:roster,schedule,attendance:adminAttendance,whatsapp:whatsappPanel,availability,mine:myMasses,calendar:groupCalendar}[tab];
   const headings = {availability:`Disponibilidade · ${monthLabel()}`,mine:'Minhas missas',calendar:`Calendário de ${period.label}`};
   const scopes=admin && tab!=='schedule' && account.manages.length>1 ? '<div class="tools">'+account.manages.map(role=>btn(role,'scope',`data-scope="${role}" aria-pressed="${selectedRole===role}"`)).join('')+'</div>' : '';

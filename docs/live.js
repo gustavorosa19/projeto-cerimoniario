@@ -177,7 +177,7 @@ document.addEventListener('submit',event=>{
     clearSession();
   },true,control);
   if (!user) return;
-  if (target.id==='signup-window') return change('signup-window',{start:data.get('start')},control);
+  if (target.id==='signup-window') return change('signup-window',{role:selectedRole,start:data.get('start'),days:Number(data.get('days'))},control);
   if (target.dataset.scheduleMass) return change('assign',{id:target.dataset.scheduleMass,name:data.get('person'),current:false},control);
   if (target.id==='registration-form'){
     const role=data.get('role');
