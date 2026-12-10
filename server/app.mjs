@@ -107,7 +107,7 @@ export function createApp({store,periodId,now=Date.now}){
   function confirmationKey(state,account){
     return JSON.stringify([account.phone,period.masses.filter(mass=>assigned(state,mass.id).includes(account.name)).map(mass=>mass.id)]);
   }
-  const registrationRoles=account=>account.admin && account.key==='gustavo rosa' ? Object.keys(limits) : account.manages;
+  const registrationRoles=account=>account.generalAdmin ? Object.keys(limits) : account.manages;
   function project(state,account,all,time){
     const ownEntries=values=>Object.fromEntries(Object.entries(values).filter(([key])=>key.endsWith(`|${account.name}`)));
     const visible=new Set(all.filter(person=>account.manages.includes(person.role) || person.key===account.key).map(person=>person.name));
@@ -121,7 +121,7 @@ export function createApp({store,periodId,now=Date.now}){
       return [role,{window,open:isOpen(window),pastoral:pastoral(role)}];
     }));
     const common={currentMonth,nextMonth,signupWindow,signupOpen:isOpen(signupWindow),signupByRole,assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
-    return {period,account:{pastoralNotices:true,loginName:account.loginName,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
+    return {period,account:{generalAdmin:account.generalAdmin,pastoralNotices:true,loginName:account.loginName,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role,admin})=>({name,role,...(account.generalAdmin ? {admin} : {})})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.generalAdmin || account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
   }

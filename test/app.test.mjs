@@ -8,7 +8,7 @@ import { createHttpServer } from '../server/http.mjs';
 test('planilha, login, papéis, inscrições e presença pelo servidor',async t=>{
   const hash=await hashPassword('0127')+'$recover$'+'0'.repeat(64);
   const headers=['Nome','WhatsApp com DDD','Senha inicial'];
-  const tabs=[[headers,['Coord Teste','',hash]],[headers,['Servidor Teste','',hash],['Segunda Pessoa','',hash],['Terceira Pessoa','',hash]]];
+  const tabs=[[headers,['Victor Gabriel Paulo Gomes','',hash]],[headers,['Servidor Teste','',hash],['Segunda Pessoa','',hash],['Terceira Pessoa','',hash]]];
   let saved;
   let timestamp=Date.parse('2026-12-30T15:00:00Z');
   const store={accounts:async()=>structuredClone(tabs),readState:async()=>structuredClone(saved),writeState:async value=>{saved=structuredClone(value);},writePhone:async(sheet,row,value)=>{tabs[sheet==='Coordenadores' ? 0 : 1][row-1][1]=value;}};
@@ -33,8 +33,8 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   const send=(token,action,payload)=>call('/action',{action,payload:{periodId:'2027-01',...payload}},token);
   assert.equal((await fetch(url+'/state',{headers:{Origin:'https://outra.example'}})).status,403);
   assert.equal((await call('/state')).status,401);
-  assert.equal((await call('/login',{name:'Coord Teste',password:'incorreta'})).status,401);
-  let admin=await login('Coord Teste');
+  assert.equal((await call('/login',{name:'Victor Gabriel Paulo Gomes',password:'incorreta'})).status,401);
+  let admin=await login('Victor Gabriel Paulo Gomes');
   const person=await login('Servidor Teste');
   const second=await login('Segunda Pessoa');
   assert.equal(admin.account.admin,true);
@@ -49,15 +49,15 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   const results=await Promise.all([send(person.token,'join-mass',{id:'5-0'}),send(second.token,'join-mass',{id:'5-0'})]);
   assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
   const signedIn=await call('/state',undefined,admin.token);
-  const winner=signedIn.data.state.assignments['5-0'].find(name=>name!=='Coord Teste');
+  const winner=signedIn.data.state.assignments['5-0'].find(name=>name!=='Victor Gabriel Paulo Gomes');
   let winningToken=winner==='Servidor Teste' ? person.token : second.token;
-  assert.ok(signedIn.data.state.assignments['5-0'].includes('Coord Teste'));
+  assert.ok(signedIn.data.state.assignments['5-0'].includes('Victor Gabriel Paulo Gomes'));
   assert.equal((await send(admin.token,'contact',{name:winner,phone:'(11) 99999-9999'})).status,200);
   assert.equal(tabs[1][winner==='Servidor Teste' ? 1 : 2][1],'5511999999999');
   assert.deepEqual((await call('/state',undefined,winningToken)).data.state.contacts,{});
   assert.equal((await send(winningToken,'confirm',{id:'5-0'})).status,409);
   timestamp=Date.parse('2027-01-05T23:31:00Z');
-  admin=await login('Coord Teste');
+  admin=await login('Victor Gabriel Paulo Gomes');
   winningToken=(await login(winner)).token;
   for (const action of ['leave-mass','join-mass','availability']){
     assert.equal((await send(winningToken,action,{id:'5-0',ids:[]})).status,409);
@@ -65,16 +65,16 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   assert.equal((await send(winningToken,'confirm',{id:'5-0'})).status,200);
   timestamp=Date.parse('2027-01-06T00:15:00Z');
   const overdue=await call('/state',undefined,admin.token);
-  assert.ok(overdue.data.state.alerts['5-0|Coord Teste']);
+  assert.ok(overdue.data.state.alerts['5-0|Victor Gabriel Paulo Gomes']);
   assert.equal((await send(admin.token,'confirm',{id:'5-0'})).status,409);
   assert.equal((await send(admin.token,'justify',{id:'5-0',reason:'served',text:'Justificativa fictícia'})).status,200);
   const reopened=createApp({store,periodId:'2027-01',now:()=>timestamp});
-  assert.equal((await reopened.get(admin.token)).state.replies['5-0|Coord Teste'].reason,'served');
+  assert.equal((await reopened.get(admin.token)).state.replies['5-0|Victor Gabriel Paulo Gomes'].reason,'served');
   assert.deepEqual((await call('/state',undefined,winningToken)).data.state.replies,{});
   assert.equal((await call('/logout',{},admin.token)).status,200);
   assert.equal((await call('/state',undefined,admin.token)).status,401);
   timestamp=Date.parse('2027-02-01T02:59:59Z');
-  const jan=await login('Coord Teste');
+  const jan=await login('Victor Gabriel Paulo Gomes');
   assert.equal(jan.period.id,'2027-01');
   const feb=await call('/state/2027-02',undefined,jan.token);
   assert.equal(feb.data.period.days,28);
@@ -93,6 +93,28 @@ test('agenda muda de mês sem reutilizar o calendário da demo',()=>{
   assert.equal(month.days,29);
   assert.equal(month.masses.filter(mass=>mass.day===1)[0].time,'19:00');
   assert.equal(month.masses.filter(mass=>mass.day===7).length,0);
+});
+
+test('agenda geral do WhatsApp e funções dos coordenadores pelo nome de cadastro',async()=>{
+  const password=await hashPassword('0127')+'$recover$'+'0'.repeat(64);
+  const header=['Nome','WhatsApp com DDD','Senha inicial'];
+  const names=['Gustavo da Silva Rosa','Gabriel Mendes Teixeira','Victor Gabriel Paulo Gomes','Sarah Maria de Sousa','Mayara dos Santos Rodrigues','Eric Bruno de Figueredo Lisboa','Outra Coordenadora'];
+  const row=name=>[name,'11912345678',password];
+  const tabs=[[header,...names.map(row)],[header,row('Gustavo da Silva Rosa'),row('Outro Servidor')],[],[[...header,'Função'],[...row('Um Acólito'),'Acólito']]];
+  let saved;
+  const app=createApp({store:{accounts:()=>tabs,readState:()=>saved,writeState:value=>{saved=value;}},periodId:'2027-01'});
+  const login=name=>app.login({name,password:'0127'},'local');
+  const general=await login(names[0]);
+  assert.equal(general.account.generalAdmin,true);
+  assert.deepEqual(general.account.manages,['Cerimoniários']);
+  assert.equal(Object.keys(general.state.contacts).length,9);
+  assert.deepEqual(general.people.filter(person=>person.admin).map(person=>person.role),['Cerimoniários','Cerimoniários','Cerimoniários','Guardiãs','Guardiãs','Cerimoniários',null]);
+  const eric=await login(names[5]);
+  assert.deepEqual(eric.account.manages,['Coroinhas','Acólitos']);
+  assert.equal(eric.state.contacts[names[6]],undefined);
+  assert.equal(eric.state.contacts['Um Acólito'],'5511912345678');
+  const member=await login('Um Acólito');
+  assert.deepEqual(member.state.contacts,{});
 });
 
 test('coordenação por pastoral, acesso de consulta e vagas por função',async()=>{

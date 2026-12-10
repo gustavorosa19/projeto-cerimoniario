@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { hashPassword, verifyPassword } from '../server/accounts.mjs';
 
 const headings = ['Nome', 'WhatsApp com DDD', 'Senha inicial'];
-const admin = ['Coord Teste', '11912345678', '0420'];
+const admin = ['Gustavo da Silva Rosa', '11912345678', '0420'];
 const member = ['Servidor Teste', '', await hashPassword('Escala-123')];
 const sheets = new Map([['Página1', []]]);
 const properties = new Map([['APP_PERIOD', '2099-01']]);

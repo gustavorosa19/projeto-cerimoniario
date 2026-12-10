@@ -37,10 +37,22 @@ export const activationHeading = 'Código de ativação (primeiro acesso)';
 export const registrationHeadings = sheet => [...accountHeadings,sheet===accountSheets[3] ? 'Função' : '',activationHeading];
 
 export const limits={'Cerimoniários':2,'Guardiãs':2,'Coroinhas':4,'Acólitos':4};
-function managedRoles(key){
-  if (['eric','kelly','naielly alves'].includes(key)) return ['Coroinhas','Acólitos'];
-  if (['sarah maria','mayara dos santos'].includes(key)) return ['Guardiãs'];
-  return ['Cerimoniários'];
+// Keys come from the coordinators sheet, including names used before full-name login.
+const coordinatorNames=new Map([
+  ['gustavo rosa','gustavo da silva rosa'],
+  ['gabriel mendes','gabriel mendes teixeira'],
+  ['eric','eric bruno de figueredo lisboa'],
+  ['sarah maria','sarah maria de sousa'],
+  ['mayara dos santos','mayara dos santos rodrigues']
+]);
+function coordinatorProfile(key){
+  const name=coordinatorNames.get(key) || key;
+  const generalAdmin=name==='gustavo da silva rosa';
+  const guardian=['sarah maria de sousa','mayara dos santos rodrigues'].includes(name);
+  const eric=name==='eric bruno de figueredo lisboa';
+  const ceremonies=generalAdmin || eric || ['gabriel mendes teixeira','victor gabriel paulo gomes'].includes(name);
+  const manages=eric || ['kelly','naielly alves'].includes(name) ? ['Coroinhas','Acólitos'] : guardian ? ['Guardiãs'] : ['Cerimoniários'];
+  return {generalAdmin,manages,role:guardian ? 'Guardiãs' : ceremonies ? 'Cerimoniários' : null};
 }
 export function validAccountName(name){
   return /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .’'\-]{0,98}$/u.test(name) && !['admin','constructor','prototype'].includes(normalize(name));
@@ -59,12 +71,8 @@ export function parseAccounts(tabs,{requireCoordinator=true}={}){
       const key = normalize(name);
       const location = `${sheet}, linha ${i+1}`;
       if (!validAccountName(name)) throw new Error(`Nome inválido em ${location}.`);
-      const manages=index===0 ? managedRoles(key) : [];
-      let role=sheet;
-      if (index===0) {
-        role=manages.length===1 ? manages[0] : null;
-        if (key==='eric') role='Cerimoniários';
-      }
+      const profile=index===0 ? coordinatorProfile(key) : {generalAdmin:false,manages:[],role:sheet};
+      let role=profile.role;
       if (index===3){
         const value=normalize(rows[i][3]);
         if (!['coroinha','coroinhas','acólito','acolito','acólitos','acolitos'].includes(value)) throw new Error('Informe Coroinha ou Acólito na coluna D de '+location);
@@ -87,7 +95,7 @@ export function parseAccounts(tabs,{requireCoordinator=true}={}){
       if (password && !preparedCredential(password) && !validPassword(password)) throw new Error(`Use uma senha inicial de 4 a 128 caracteres em ${location}.`);
       const [credential,loginName=name]=personalPattern.test(password.split('|')[0]) ? password.split('|') : [password];
       if (loginName!==name && (!personalPattern.test(credential) || !validAccountName(loginName))) throw new Error('Nome de acesso inválido em '+location);
-      accounts.push({name,key,loginName,phone,password:credential,role,manages,admin:index===0,sheet,row:i+1});
+      accounts.push({name,key,loginName,phone,password:credential,...profile,role,admin:index===0,sheet,row:i+1});
     }
   }
   if (new Set(accounts.map(person=>normalize(person.loginName))).size!==accounts.length) throw new Error("Há nomes de acesso duplicados na planilha.");

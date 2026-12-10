@@ -332,6 +332,17 @@ function reminderPanel(){
   }));
   return `<section class="card stack"><h2>Lembretes da véspera · ${dateLabel(tomorrow)}</h2>${entries.join('') || '<p>Nenhum servidor desta pastoral escalado para amanhã.</p>'}</section>`;
 }
+function whatsappDirectory(){
+  if (!account.generalAdmin) return '';
+  const list=directory.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  const entries=list.map(({name,role,admin})=>{
+    const phone=state.contacts[name];
+    const status=admin ? (role ? 'Coordenação · Serve em '+role : 'Somente coordenação') : role;
+    const contact=phone ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/'+phone+'">Conversar no WhatsApp · +'+phone+'</a>' : '<span class="small">Sem WhatsApp cadastrado</span>';
+    return '<div class="mass row wrap"><div><strong>'+safeText(name)+'</strong><p class="small">'+safeText(status || '')+'</p></div>'+contact+'</div>';
+  });
+  return '<section class="card stack"><h2>Todos os contatos · '+list.length+'</h2>'+entries.join('')+'</section>';
+}
 function whatsappPanel(){
   const names = people.map(({name})=>name);
   const pending = names.filter(whatsappPending);
@@ -352,7 +363,7 @@ function whatsappPanel(){
     const preview = answered ? `<details class="receipt"><summary>Ver mensagem</summary><p style="white-space:pre-wrap">${safeText(confirmationText(name))}</p></details>` : '';
     return `<article class="whatsapp-person"><div class="whatsapp-main"><div><h3>${name}</h3>${displayPhone}${wasSent ? actorLine('whatsapp',name) : ''}</div>${status}</div>${answered && phone ? `<div class="tools whatsapp-actions">${open}${mark}</div>` : ''}<div class="tools whatsapp-actions">${preview}${contact}</div></article>`;
   }).join('')}</section>`).join('');
-  return `<div class="coord-workspace">${reminderPanel()}<section class="workspace-hero whatsapp-hero"><div><h2 id="coord-whatsapp" tabindex="-1">${whatsappPendingOnly ? 'WhatsApps pendentes' : 'Confirmações por WhatsApp'}</h2><p class="sub small">Abra a mensagem pronta, envie pelo WhatsApp e registre o envio aqui.</p></div><div class="workspace-filter">${changeFilter}</div></section><div class="workspace-counts">${pill(`${ready} prontas para enviar`,'good')}${pill(`${pending.length-ready} pendentes sem número`,'pending')}${pill(`${sent.length} enviadas`)}</div>${groupList || '<p class="workspace-empty">Nenhuma confirmação pendente de envio.</p>'}</div>`;
+  return `<div class="coord-workspace">${whatsappDirectory()}${reminderPanel()}<section class="workspace-hero whatsapp-hero"><div><h2 id="coord-whatsapp" tabindex="-1">${whatsappPendingOnly ? 'WhatsApps pendentes' : 'Confirmações por WhatsApp'}</h2><p class="sub small">Abra a mensagem pronta, envie pelo WhatsApp e registre o envio aqui.</p></div><div class="workspace-filter">${changeFilter}</div></section><div class="workspace-counts">${pill(`${ready} prontas para enviar`,'good')}${pill(`${pending.length-ready} pendentes sem número`,'pending')}${pill(`${sent.length} enviadas`)}</div>${groupList || '<p class="workspace-empty">Nenhuma confirmação pendente de envio.</p>'}</div>`;
 }
 function youthSchedule(){
   const cards=dayMasses(day).map(mass=>{
@@ -417,7 +428,7 @@ function render(){
   const focusId = document.activeElement?.dataset.action;
   const focusDay = document.activeElement?.dataset.day;
   const focusTab = document.activeElement?.dataset.tab;
-  document.querySelector('#header-actions').innerHTML = user ? `<span>${user === 'admin' ? `${activeCoordinator} · Coordenação` : user}</span>${account?.admin ? btn(user==='admin' ? 'Área de servidor' : 'Coordenação','toggle-role') : ''}${btn('Alterar senha','change-password')}${btn('Sair','logout')}` : '';
+  document.querySelector('#header-actions').innerHTML = user ? `<span>${user === 'admin' ? `${activeCoordinator} · Coordenação` : user}</span>${account?.admin && account.role ? btn(user==='admin' ? 'Área de servidor' : 'Coordenação','toggle-role') : ''}${btn('Alterar senha','change-password')}${btn('Sair','logout')}` : '';
   if (passwordFlow){root.innerHTML=passwordScreen();return;}
   if (!user){root.innerHTML=login();return;}
   const admin = user === 'admin';
