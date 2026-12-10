@@ -34,6 +34,7 @@ core = replace(core, "randomBytes(32).toString('base64url')", 'newSessionToken()
 let auth = stripModules(accounts);
 auth = replace(auth, 'const derive = promisify(scrypt);', '');
 auth = replace(auth, /const digest = [^\n]+/, 'const digest = value => bytesToHex(sha256(utf8(value)));');
+auth = replace(auth, "randomBytes(16).toString('hex')", "Utilities.getUuid().replace(/-/g, '')");
 auth = replace(auth, 'randomBytes(16)', 'Utilities.getUuid().replace(/-/g, \'\')');
 auth = replace(auth, "salt.toString('hex')", 'salt');
 auth = replace(auth, /await derive\(value,salt,32,options\)/, 'deriveKey(value, salt)');

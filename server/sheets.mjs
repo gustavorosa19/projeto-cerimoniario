@@ -11,9 +11,9 @@ export function sheetsFromEnv(env = process.env) {
     return (await client.request({url:base+path,method,data,timeout:20000,retry:false})).data;
   };
   return {
-    async accounts(){
+    async accounts(includeActivation=false){
       const query = new URLSearchParams();
-      for (const name of accountSheets) query.append('ranges',`'${name}'!A:D`);
+      for (const name of accountSheets) query.append('ranges',`'${name}'!A:${includeActivation ? 'E' : 'D'}`);
       const data = await request(`/values:batchGet?${query}`);
       return data.valueRanges.map(item=>item.values || []);
     },
@@ -39,10 +39,16 @@ export function sheetsFromEnv(env = process.env) {
       if (data.length) await request('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
     },
     async appendAccount(sheet,row,headers){
-      const range=encodeURIComponent("'"+sheet+"'!A:D");
-      const first=await request('/values/'+encodeURIComponent("'"+sheet+"'!A1:D1"));
+      const range=encodeURIComponent("'"+sheet+"'!A:E");
+      const first=await request('/values/'+encodeURIComponent("'"+sheet+"'!A1:E1"));
+      if (first.values?.length && !first.values[0][4]) {
+        await this.writeAccountCells([{range:"'"+sheet+"'!E1",values:[[headers[4]]]}]);
+      }
       const values=first.values?.length ? [row] : [headers,row];
       await request('/values/'+range+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values});
+    },
+    async writePassword(sheet,row,credential){
+      await this.writeAccountCells([{range:"'"+sheet+"'!C"+row,values:[[credential]]}]);
     },
     async writePhone(sheet,row,phone){
       await request(`/values/${encodeURIComponent(`'${sheet}'!B${row}`)}?valueInputOption=RAW`,'PUT',{values:[[phone]]});

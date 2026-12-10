@@ -6,7 +6,7 @@ import { hashPassword } from '../server/accounts.mjs';
 import { createHttpServer } from '../server/http.mjs';
 
 test('planilha, login, papéis, inscrições e presença pelo servidor',async t=>{
-  const hash=await hashPassword('0127');
+  const hash=await hashPassword('0127')+'$recover$'+'0'.repeat(64);
   const headers=['Nome','WhatsApp com DDD','Senha inicial'];
   const tabs=[[headers,['Coord Teste','',hash]],[headers,['Servidor Teste','',hash],['Segunda Pessoa','',hash],['Terceira Pessoa','',hash]]];
   let saved;
@@ -96,7 +96,7 @@ test('agenda muda de mês sem reutilizar o calendário da demo',()=>{
 });
 
 test('coordenação por pastoral, acesso de consulta e vagas por função',async()=>{
-  const password=await hashPassword('0127');
+  const password=await hashPassword('0127')+'$recover$'+'0'.repeat(64);
   const header=['Nome','WhatsApp com DDD','Senha inicial'];
   const row=(name,role)=>[name,'',password,role || ''];
   const tabs=[[header,...['Eric','Gabriel Mendes','Sarah Maria','Mayara dos Santos','Naielly Alves','Kelly'].map(name=>row(name))],[header,row('Eric')],[],

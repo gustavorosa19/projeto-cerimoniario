@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { accountHeadings, hashPassword, validPassword, validAccountName, limits, digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
+import { activationPattern, personalPattern, secretCode, registrationHeadings, hashPassword, validPassword, validAccountName, limits, digest, normalize, parseAccounts, verifyPassword, whatsappNumber } from './accounts.mjs';
 
 const monday = [];
 const weekday = [['19:00','Matriz']];
@@ -114,7 +114,7 @@ export function createApp({store,periodId,now=Date.now}){
     const reportNotices=state.reportNotices.filter(canRead);
     const coordinatorLog=Object.fromEntries(Object.entries(state.coordinatorLog).filter(([,entry])=>!entry.audience || entry.audience.some(role=>account.manages.includes(role))));
     const common={currentMonth,nextMonth,signupWindow:state.signupWindow || null,signupOpen:isOpen(state.signupWindow),assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
-    return {period,account:{pastoralNotices:true,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
+    return {period,account:{pastoralNotices:true,loginName:account.loginName,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
   }
@@ -294,7 +294,7 @@ export function createApp({store,periodId,now=Date.now}){
     require(/^[\w-]{43}$/.test(token || ''),'Entre novamente.',401);
     const session=next.sessions[digest(token)];
     const account=session && all.find(item=>item.key===session.account);
-    require(account && session.expires>now() && session.credential===digest(account.password),'Sessão expirada. Entre novamente.',401);
+    require(account && personalPattern.test(account.password) && session.expires>now() && session.credential===digest(account.password),'Sessão expirada. Entre novamente.',401);
     return account;
   }
   function throttle(key,limit){
@@ -311,20 +311,49 @@ export function createApp({store,periodId,now=Date.now}){
       throttle(`ip|${ip}`,60);
       throttle(`account|${key}`,8);
       const all=await accounts();
-      const account=all.find(item=>item.key===key);
-      require(await verifyPassword(p.password,account?.password),'Confira o nome e a senha.',401);
+      const account=all.find(item=>normalize(item.loginName)===key);
+      if (p.password==='1234') return {setup:true,activation:true};
+      const personal=personalPattern.exec(account?.password || '');
+      require(await verifyPassword(p.password,personal?.[1] || account?.password),'Confira o nome e a senha.',401);
+      if (!personal) return {setup:true,activation:false};
       attempts.delete(`account|${key}`);
       const next=await db();
       for (const [id,session] of Object.entries(next.sessions)) if (session.expires<=now()) delete next.sessions[id];
-      const tokens=Object.entries(next.sessions).filter(([,session])=>session.account===key).sort((a,b)=>a[1].expires-b[1].expires);
+      const tokens=Object.entries(next.sessions).filter(([,session])=>session.account===account.key).sort((a,b)=>a[1].expires-b[1].expires);
       for (const [id] of tokens.slice(0,Math.max(0,tokens.length-4))) delete next.sessions[id];
       const token=randomBytes(32).toString('base64url');
-      next.sessions[digest(token)]={account:key,expires:now()+sessionAge,credential:digest(account.password)};
+      next.sessions[digest(token)]={account:account.key,expires:now()+sessionAge,credential:digest(account.password)};
       const time=selectMonth();
       const state=monthState(next);
       populateAlerts(state,time);
       await commit(next);
       return {...project(state,account,all,time),token};
+    }),
+    password: (p,ip)=>runExclusive(async()=>{
+      const key=normalize(p.name).slice(0,100);
+      throttle('password-ip|'+ip,60);
+      throttle('password|'+key,12);
+      const all=await accounts(true);
+      const account=all.find(person=>normalize(person.loginName)===key);
+      const stored=account?.password || '';
+      const personal=personalPattern.exec(stored);
+      const proof=digest(typeof p.code==='string' ? p.code.trim() : '');
+      let verified=false;
+      if (p.mode==='recover') verified=Boolean(personal && proof===personal[2]);
+      else if (p.mode==='setup' && activationPattern.test(stored)) verified=p.password==='1234' && stored==='activate$'+proof;
+      else if ((p.mode==='setup' && !personal) || (p.mode==='change' && personal)){
+        verified=p.password!=='1234' && await verifyPassword(p.password,personal?.[1] || stored);
+      }
+      require(verified,'Confira o nome e os dados de confirmação.',403);
+      require(validPassword(p.newPassword) && p.newPassword!=='1234' && p.newPassword!==p.password,'Escolha uma nova senha de 4 a 128 caracteres, diferente de 1234 e da senha atual.');
+      const loginName=p.mode==='setup' ? String(p.fullName || account.name).trim().normalize('NFC') : account.loginName;
+      require(validAccountName(loginName) && /\S\s+\S/u.test(loginName),'Informe seu nome completo, com sobrenome.');
+      require(!all.some(person=>person!==account && [person.key,normalize(person.loginName)].includes(normalize(loginName))),'Este nome já está cadastrado.',409);
+      const recoveryCode=secretCode();
+      const credential=await hashPassword(p.newPassword)+'$recover$'+digest(recoveryCode);
+      accountExpiry=0;
+      await store.writePassword(account.sheet,account.row,credential+(loginName===account.name ? '' : '|'+loginName));
+      return {recoveryCode};
     }),
     get: (token,requested)=>runExclusive(async()=>{
       const all=await accounts();
@@ -345,17 +374,17 @@ export function createApp({store,periodId,now=Date.now}){
       if (action==='register'){
         require(account.admin && registrationRoles(account).includes(p.role),'Cadastro reservado à coordenação da pastoral.',403);
         const name=typeof p.name==='string' ? p.name.trim().normalize('NFC') : '';
-        require(validAccountName(name),'Informe um nome válido.');
-        require(!all.some(person=>person.key===normalize(name)),'Este nome já está cadastrado.',409);
-        require(validPassword(p.password),'Use uma senha de 4 a 128 caracteres.');
+        require(validAccountName(name) && /\S\s+\S/u.test(name),'Informe o nome completo, com sobrenome.');
+        require(!all.some(person=>[person.key,normalize(person.loginName)].includes(normalize(name))),'Este nome já está cadastrado.',409);
+        const activationCode=secretCode();
         const phone=whatsappNumber(p.phone);
         require(phone || !p.phone,'Informe um WhatsApp com DDD.');
         const youth=['Coroinhas','Acólitos'].includes(p.role);
         const sheet=youth ? 'Coroinhas/Acólitos' : p.role;
-        const row=[name,phone,await hashPassword(p.password)];
-        if (youth) row.push(p.role==='Coroinhas' ? 'Coroinha' : 'Acólito');
-        await store.appendAccount(sheet,row,youth ? [...accountHeadings,'Função'] : accountHeadings);
-        return {...project(state,account,await accounts(true),time),message:name+' cadastrado com sucesso.'};
+        const roleCell=youth ? (p.role==='Coroinhas' ? 'Coroinha' : 'Acólito') : '';
+        const row=[name,phone,'activate$'+digest(activationCode),roleCell,activationCode];
+        await store.appendAccount(sheet,row,registrationHeadings(sheet));
+        return {...project(state,account,await accounts(true),time),activationCode,message:name+' cadastrado com sucesso.'};
       }
       populateAlerts(state,time);
       const message=await mutate(state,account,all,action,p,time);

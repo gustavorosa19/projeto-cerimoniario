@@ -17,7 +17,7 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
   const run=source=>vm.runInContext(source,context);
   run(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
   run(client);
-  assert.match(root.innerHTML,/Nome cadastrado/);
+  assert.match(root.innerHTML,/Nome completo/);
   assert.doesNotMatch(root.innerHTML,/Contas de teste|2027/);
   await handlers.submit({preventDefault(){},target:{id:'login-form'},submitter:{disabled:false}});
   assert.equal(lastRequest.url,'https://api.example/login');

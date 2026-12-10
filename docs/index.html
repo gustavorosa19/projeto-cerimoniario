@@ -152,7 +152,7 @@ function notice(){
   return `<div class="notice ${message.startsWith('A escolha') ? 'error' : ''}"><div role="status">${message}</div>${receipt}</div>`;
 }
 function login(){
-  return `<section class="login"><div class="login-hero" aria-hidden="true"></div><div class="login-title ornament"><h1>Escala dos servidores</h1><p class="sub">Paróquia São Gabriel Arcanjo</p></div><section class="card login-grid"><h2>Entrar</h2><form id="login-form"><label>Nome cadastrado<input name="person" autocomplete="username" maxlength="99" required></label><label>Senha<input type="password" name="pin" autocomplete="current-password" maxlength="128" required></label><p id="login-feedback" class="small error-text" role="status"></p><button class="btn primary" type="submit">Entrar</button></form></section></section>`;
+  return `<section class="login"><div class="login-hero" aria-hidden="true"></div><div class="login-title ornament"><h1>Escala dos servidores</h1><p class="sub">Paróquia São Gabriel Arcanjo</p></div><section class="card login-grid"><h2>Entrar</h2><p class="small">No primeiro acesso, use 1234 e tenha em mãos o código de ativação. Se você já recebeu uma senha individual, entre com o nome e a senha do cadastro anterior.</p><form id="login-form"><label>Nome completo<input name="person" autocomplete="username" maxlength="99" required></label><label>Senha<input type="password" name="pin" autocomplete="current-password" maxlength="128" required></label><p id="login-feedback" class="small error-text" role="status"></p><button class="btn primary" type="submit">Entrar</button><button class="btn" type="button" data-action="recover">Esqueci minha senha</button></form></section></section>`;
 }
 function calendar(mode){
   const useDraft = mode === 'availability';
@@ -307,7 +307,7 @@ function roster(){
 }
 function registration(){
   const roles=account.registrationRoles || account.manages;
-  return `<section class="card stack"><h2>Cadastrar servidor</h2><form id="registration-form" class="stack"><label>Função<select name="role">${roles.map(role=>`<option>${role}</option>`).join('')}</select></label><label>Nome completo<input name="name" maxlength="99" required></label><label>WhatsApp com DDD (opcional)<input type="tel" name="phone"></label><p class="small">Para menores de idade, use o contato do responsável.</p><label>Senha inicial<input name="password" type="password" autocomplete="new-password" minlength="4" maxlength="128" required></label><div><button class="btn primary" type="submit">Cadastrar</button></div><p class="small" role="alert" id="registration-error"></p></form></section>`;
+  return `<section class="card stack"><h2>Cadastrar servidor</h2><form id="registration-form" class="stack"><label>Função<select name="role">${roles.map(role=>`<option>${role}</option>`).join('')}</select></label><label>Nome completo<input name="name" maxlength="99" required></label><label>WhatsApp com DDD (opcional)<input type="tel" name="phone"></label><p class="small">Para menores de idade, use o contato do responsável.</p><p class="small">A senha inicial é 1234. Após o cadastro, entregue o código de ativação à pessoa em particular.</p><div><button class="btn primary" type="submit">Cadastrar</button></div><p class="small" role="alert" id="registration-error"></p></form></section>`;
 }
 function reportNoticesPanel(){
   const options = Array.from({length:period.days},(_,index)=>`<option value="${index+1}">${dateLabel(index+1)}</option>`).join('');
@@ -412,7 +412,8 @@ function render(){
   const focusId = document.activeElement?.dataset.action;
   const focusDay = document.activeElement?.dataset.day;
   const focusTab = document.activeElement?.dataset.tab;
-  document.querySelector('#header-actions').innerHTML = user ? `<span>${user === 'admin' ? `${activeCoordinator} · Coordenação` : user}</span>${account?.admin ? btn(user==='admin' ? 'Área de servidor' : 'Coordenação','toggle-role') : ''}${btn('Sair','logout')}` : '';
+  document.querySelector('#header-actions').innerHTML = user ? `<span>${user === 'admin' ? `${activeCoordinator} · Coordenação` : user}</span>${account?.admin ? btn(user==='admin' ? 'Área de servidor' : 'Coordenação','toggle-role') : ''}${btn('Alterar senha','change-password')}${btn('Sair','logout')}` : '';
+  if (passwordFlow){root.innerHTML=passwordScreen();return;}
   if (!user){root.innerHTML=login();return;}
   const admin = user === 'admin';
   const otherMonth=period.id===state.nextMonth ? state.currentMonth : state.nextMonth;

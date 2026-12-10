@@ -24,7 +24,11 @@ export function prepare() {
     const accounts = parseAccounts(store.accounts(), { requireCoordinator: false });
     store.prepareStateSheet();
     for (const account of accounts.flatMap(person=>person.secondary ? [person,person.secondary] : [person])) {
-      if (account.password && !hashPattern.test(account.password)) {
+      if ((!account.password || account.password==='1234') && account.key){
+        const code=secretCode();
+        spreadsheet.getSheetByName(account.sheet).getRange(account.row,5).setNumberFormat('@').setValue(code);
+        store.writePassword(account.sheet,account.row,'activate$'+digest(code));
+      } else if (account.password && !preparedCredential(account.password)) {
         store.writePassword(account.sheet, account.row, hashPassword(account.password));
       }
     }
@@ -64,13 +68,15 @@ function request(path, token, body) {
       const store = spreadsheetStore(SpreadsheetApp.openById(sheetId));
       const app = createApp({ store, periodId: properties.getProperty('APP_PERIOD') || '2027-01' });
       const validObject = value => value && typeof value === 'object' && !Array.isArray(value);
-      if (path === '/login' || path === '/action') {
+      if (path === '/password' || path === '/login' || path === '/action') {
         if (!validObject(body)) {
           throw new UserError('Solicitação inválida.');
         }
       }
       if (/^\/state\/20\d\d-(?:0[1-9]|1[0-2])$/.test(path)) return { data: app.get(token,path.split('/')[2]) };
       switch (path) {
+        case '/password':
+          return { data: app.password(body, Session.getTemporaryActiveUserKey() || 'unknown') };
         case '/login':
           return { data: app.login(body, Session.getTemporaryActiveUserKey() || 'unknown') };
         case '/state':

@@ -70,8 +70,12 @@ function spreadsheetStore(spreadsheet) {
     prepareAccountSheets() {
       for (const name of accountSheets) {
         const tab = spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
-        if (tab.getLastRow() !== 0) continue;
-        const headers=name===accountSheets[3] ? [...accountHeadings,'Função'] : accountHeadings;
+        if (tab.getLastRow() !== 0) {
+          const heading=tab.getRange(1,5);
+          if (!heading.getDisplayValues()[0][0]) heading.setValue(activationHeading);
+          continue;
+        }
+        const headers=registrationHeadings(name);
         tab.getRange(1, 1, 1, headers.length).setValues([headers]);
         tab.getRange(2, 2, tab.getMaxRows() - 1, 2).setNumberFormat('@');
       }
@@ -105,6 +109,8 @@ function spreadsheetStore(spreadsheet) {
       const tab=sheet(name);
       const last=tab.getLastRow();
       const values=last ? [row] : [headers,row];
+      if (last && !tab.getRange(1,5).getDisplayValues()[0][0]) tab.getRange(1,5).setValue(activationHeading);
+      tab.getRange(last ? last+1 : 2,5).setNumberFormat('@');
       tab.getRange(last+1,1,values.length,row.length).setValues(values);
     },
     writePhone(name, row, phone) {

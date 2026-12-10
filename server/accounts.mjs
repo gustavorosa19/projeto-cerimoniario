@@ -4,6 +4,10 @@ import { promisify } from 'node:util';
 const derive = promisify(scrypt);
 const options = {N:32768,r:8,p:3,maxmem:64*1024*1024};
 export const hashPattern = /^scrypt\$([\da-f]{32})\$([\da-f]{64})$/;
+export const activationPattern = /^activate\$[a-f0-9]{64}$/;
+export const personalPattern = /^(scrypt\$[a-f0-9]{32}\$[a-f0-9]{64})\$recover\$([a-f0-9]{64})$/;
+export const preparedCredential = value => hashPattern.test(value) || activationPattern.test(value) || personalPattern.test(String(value).split('|')[0]);
+export const secretCode = () => randomBytes(16).toString('hex');
 const dummy = `scrypt${'$'}${'0'.repeat(32)}${'$'}${'0'.repeat(64)}`;
 export const normalize = name => String(name ?? '').trim().normalize('NFC').toLocaleLowerCase('pt-BR');
 export const digest = value => createHash('sha256').update(value).digest('hex');
@@ -29,6 +33,8 @@ export async function verifyPassword(value,hash){
 }
 export const accountSheets = ['Coordenadores','Cerimoniários','Guardiãs','Coroinhas/Acólitos'];
 export const accountHeadings = ['Nome', 'WhatsApp com DDD', 'Senha inicial'];
+export const activationHeading = 'Código de ativação (primeiro acesso)';
+export const registrationHeadings = sheet => [...accountHeadings,sheet===accountSheets[3] ? 'Função' : '',activationHeading];
 
 export const limits={'Cerimoniários':2,'Guardiãs':2,'Coroinhas':4,'Acólitos':4};
 function managedRoles(key){
@@ -78,10 +84,13 @@ export function parseAccounts(tabs,{requireCoordinator=true}={}){
       seen.add(key);
       const phone = whatsappNumber(rawPhone);
       if (rawPhone.trim() && !phone) throw new Error(`WhatsApp inválido em ${location}.`);
-      if (!hashPattern.test(password) && !validPassword(password)) throw new Error(`Use uma senha inicial de 4 a 128 caracteres em ${location}.`);
-      accounts.push({name,key,phone,password,role,manages,admin:index===0,sheet,row:i+1});
+      if (password && !preparedCredential(password) && !validPassword(password)) throw new Error(`Use uma senha inicial de 4 a 128 caracteres em ${location}.`);
+      const [credential,loginName=name]=personalPattern.test(password.split('|')[0]) ? password.split('|') : [password];
+      if (loginName!==name && (!personalPattern.test(credential) || !validAccountName(loginName))) throw new Error('Nome de acesso inválido em '+location);
+      accounts.push({name,key,loginName,phone,password:credential,role,manages,admin:index===0,sheet,row:i+1});
     }
   }
+  if (new Set(accounts.map(person=>normalize(person.loginName))).size!==accounts.length) throw new Error("Há nomes de acesso duplicados na planilha.");
   if (requireCoordinator && !accounts.some(account=>account.admin)) throw new Error('Cadastre pelo menos um coordenador.');
   return accounts;
 }

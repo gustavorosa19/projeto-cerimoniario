@@ -1,5 +1,20 @@
 'use strict';
 
+let passwordFlow=null;
+function passwordScreen(){
+  const {mode,activation,recoveryCode}=passwordFlow;
+  if (recoveryCode) return '<section class="card login-grid"><h1>Senha salva</h1><p>Guarde este código em um lugar privado. Você vai precisar dele se esquecer sua senha.</p><p><strong>'+safeText(recoveryCode)+'</strong></p>'+btn('Guardei o código. Entrar','password-back')+'</section>';
+  const title={setup:'Crie sua senha pessoal',change:'Alterar senha',recover:'Recuperar senha'}[mode];
+  const field=(label,input)=>'<label>'+label+'<input required '+input+'></label>';
+  return '<section class="card login-grid"><h1>'+title+'</h1><form id="password-form" class="stack">'+
+    (mode==='recover' ? field('Nome completo','name="name" autocomplete="username" maxlength="99"') : '<p>'+safeText(passwordFlow.name)+'</p>')+
+    (mode==='setup' ? field('Confirme seu nome completo para os próximos acessos','name="fullName" autocomplete="name" maxlength="99"') : '')+
+    (activation || mode==='recover' ? field(activation ? 'Código de ativação entregue pela coordenação' : 'Código de recuperação guardado ao criar sua senha','name="code" autocomplete="off" maxlength="64"') : '')+
+    (mode==='change' ? field('Senha atual','type="password" name="current" autocomplete="current-password"') : '')+
+    field('Nova senha (4 a 128 caracteres)','type="password" name="new" autocomplete="new-password" minlength="4" maxlength="128"')+
+    field('Repita a nova senha','type="password" name="confirm" autocomplete="new-password" maxlength="128"')+
+    '<p id="login-feedback" role="alert"></p><div class="tools"><button class="btn primary">Salvar senha</button><button type="button" class="btn" data-action="password-back">Voltar</button></div></form></section>';
+}
 let token='';
 let account=null;
 let busy=false;
@@ -85,6 +100,7 @@ function switchRole(asAdmin){
 }
 
 function clearSession(){
+  if (!passwordFlow?.recoveryCode) passwordFlow=null;
   token=''; account=null; user=null; activeCoordinator=''; people=[]; state={}; draft=new Set();
   showReceipt=false; message=''; render();
 }
@@ -97,7 +113,7 @@ function focusStatus(){
 
 function feedback(error,isLogin=false){
   if (error.status===401 && !isLogin) clearSession();
-  if (!user){
+  if (!user || passwordFlow){
     const field=document.querySelector('#login-feedback');
     if (field) field.textContent=error.message;
     return;
@@ -142,11 +158,24 @@ document.addEventListener('submit',event=>{
   if (target.id==='login-form'){
     return run(async()=>{
       const snapshot=await request('/login',{name:data.get('person'),password:data.get('pin')});
+      if (snapshot.setup){
+        passwordFlow={mode:'setup',activation:snapshot.activation,name:data.get('person'),password:data.get('pin')};
+        render();
+        root.querySelector('[name="fullName"]').value=passwordFlow.name;
+        return;
+      }
       applySnapshot(snapshot);
       token=snapshot.token;
       switchRole(account.admin);
     },true,control);
   }
+  if (target.id==='password-form') return run(async()=>{
+    if (data.get('new')!==data.get('confirm')) throw new Error('As duas senhas precisam ser iguais.');
+    const result=await request('/password',{mode:passwordFlow.mode,name:passwordFlow.name || data.get('name'),
+      password:passwordFlow.password || data.get('current'),code:data.get('code'),newPassword:data.get('new'),fullName:data.get('fullName')});
+    passwordFlow={recoveryCode:result.recoveryCode};
+    clearSession();
+  },true,control);
   if (!user) return;
   if (target.id==='signup-window') return change('signup-window',{start:data.get('start')},control);
   if (target.dataset.scheduleMass) return change('assign',{id:target.dataset.scheduleMass,name:data.get('person'),current:false},control);
@@ -156,7 +185,7 @@ document.addEventListener('submit',event=>{
       try {
         const snapshot=await request('/action',{action:'register',payload:{...Object.fromEntries(data),periodId:period.id}});
         applySnapshot(snapshot);
-        message=snapshot.message;
+        message=snapshot.message+' Entregue este código de ativação em particular: '+snapshot.activationCode+'. Uma cópia está na coluna E da planilha da pastoral.';
         render();
         const form=root.querySelector('#registration-form');
         form.elements.role.value=role;
@@ -197,7 +226,18 @@ function openView(destination,focus){
 
 document.addEventListener('click',event=>{
   const button=event.target.closest('button[data-action]');
-  if (!button || button.disabled || !user || busy) return;
+  if (!button || button.disabled || busy) return;
+  if (button.dataset.action==='recover' || button.dataset.action==='change-password'){
+    passwordFlow=user ? {mode:'change',name:account.loginName || account.name} : {mode:'recover'};
+    render();
+    return;
+  }
+  if (button.dataset.action==='password-back'){
+    passwordFlow=null;
+    render();
+    return;
+  }
+  if (!user) return;
   const {action,id,name,target,mode}=button.dataset;
   switch(action){
     case 'month': return run(async()=>{
@@ -248,7 +288,7 @@ document.addEventListener('click',event=>{
 });
 
 setInterval(()=>{
-  if (!token || busy || tab==='register' || document.hidden || document.activeElement?.closest('form, select') || root.querySelector('details[open]')) return;
+  if (!token || passwordFlow || busy || tab==='register' || document.hidden || document.activeElement?.closest('form, select') || root.querySelector('details[open]')) return;
   run(async()=>{applySnapshot(await request(statePath()));render();});
 },30000);
 
