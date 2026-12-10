@@ -11,7 +11,7 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
   const header={innerHTML:''};
   const handlers={};
   const mockAccount={name:'Coord Teste',admin:true};
-  const snapshot={account:mockAccount,people:[{name:mockAccount.name}],period:createPeriod('2028-02'),state:{availability:{},assignments:{},attendance:{},alerts:{},replies:{},contacts:{},sentConfirmations:{},reportNotices:[],coordinatorLog:{},serverTime:-1200},token:'test-session'};
+  const snapshot={account:mockAccount,people:[{name:mockAccount.name}],period:createPeriod('2028-02'),state:{signupOpen:true,availability:{},assignments:{},attendance:{},alerts:{},replies:{},contacts:{},sentConfirmations:{},reportNotices:[],coordinatorLog:{},serverTime:-1200},token:'test-session'};
   let lastRequest;
   const context=vm.createContext({window:{CERIMONIAIS_API:'https://api.example'},document:{querySelector:key=>key==='#app' ? root : key==='#header-actions' ? header : null,addEventListener:(name,handler)=>handlers[name]=handler},setInterval(){},FormData:class{get(key){return key==='person'?'Coord Teste':'Senha-Teste';}},AbortSignal,fetch:async(url,init)=>{lastRequest={url,...init};return {ok:true,json:async()=>snapshot};}});
   const run=source=>vm.runInContext(source,context);
@@ -72,4 +72,8 @@ test('página estática consulta a API, abre os dois papéis e usa o mês da pla
     if (role==='Guardiãs') assert.match(first,/disabled[\s\S]*Guardiãs · Sem vagas/);
     else assert.match(first,/Cerimoniários · 2 vagas livres/);
   }
+  run("state.signupOpen=false; render()");
+  assert.match(root.innerHTML,/Disponibilidade fechada/);
+  assert.doesNotMatch(root.innerHTML,/data-action="(?:save|join-mass|leave-mass)"|data-choice=/);
+  assert.match(root.innerHTML,/data-tab="mine"/);
 });

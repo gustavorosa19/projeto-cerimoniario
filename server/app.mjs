@@ -33,16 +33,36 @@ export function createPeriod(period){
   return {id:period,year,month,days,label,masses,limits};
 }
 
-function clock(period,timestamp){
+function localParts(timestamp){
   const pieces=new Intl.DateTimeFormat('en-GB',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(timestamp));
   const parts=Object.fromEntries(pieces.map(({type,value})=>[type,Number(value)]));
+  return parts;
+}
+
+function clock(period,parts){
   const elapsed=(Date.UTC(parts.year,parts.month-1,parts.day)-Date.UTC(period.year,period.month-1,1))/86400000;
   return elapsed*1440+parts.hour*60+parts.minute;
 }
 
 export function createApp({store,periodId,now=Date.now}){
-  const period=createPeriod(periodId);
-  const byId=new Map(period.masses.map(mass=>[mass.id,mass]));
+  let period=createPeriod(periodId);
+  let byId;
+  let today,currentMonth,nextMonth;
+  // Called within the request lock, including for sessions spanning midnight.
+  function selectMonth(requested,writing=false){
+    const parts=localParts(now());
+    const localMonth=parts.year+'-'+pad(parts.month);
+    today=localMonth+'-'+pad(parts.day);
+    currentMonth=localMonth<periodId ? periodId : localMonth;
+    const [year,month]=currentMonth.split('-').map(Number);
+    nextMonth=new Date(Date.UTC(year,month,1)).toISOString().slice(0,7);
+    if (writing) require(requested===currentMonth || requested===nextMonth,'A escala mudou de mês. Atualize a página antes de continuar.',409);
+    const id=requested===nextMonth ? nextMonth : currentMonth;
+    if (period.id!==id) period=createPeriod(id);
+    byId=new Map(period.masses.map(mass=>[mass.id,mass]));
+    return clock(period,parts);
+  }
+  const isOpen=window=>Boolean(window && today>=window.start && today<=window.end);
   let accountCache;
   let accountExpiry=0;
   let database;
@@ -93,7 +113,7 @@ export function createApp({store,periodId,now=Date.now}){
     const canRead=notice=>!notice.audience || notice.audience.some(role=>account.manages.includes(role) || account.role===role);
     const reportNotices=state.reportNotices.filter(canRead);
     const coordinatorLog=Object.fromEntries(Object.entries(state.coordinatorLog).filter(([,entry])=>!entry.audience || entry.audience.some(role=>account.manages.includes(role))));
-    const common={assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
+    const common={currentMonth,nextMonth,signupWindow:state.signupWindow || null,signupOpen:isOpen(state.signupWindow),assignmentRoles:state.assignmentRoles || {},reportNotices,availability:state.availability,assignments:state.assignments,serverTime:time};
     return {period,account:{pastoralNotices:true,name:account.name,admin:account.admin,role:account.role,manages:account.manages,registrationRoles:registrationRoles(account)},people:all.map(({name,role})=>({name,role})),state:account.admin ? {...state,...common,coordinatorLog,attendance:filterRecords(state.attendance),alerts:filterRecords(state.alerts),replies:filterRecords(state.replies),sentConfirmations:filterRecords(state.sentConfirmations),contacts:Object.fromEntries(all.filter(person=>account.manages.includes(person.role)).map(({name,phone})=>[name,phone]))} : {
       ...common,attendance:ownEntries(state.attendance),alerts:ownEntries(state.alerts),replies:ownEntries(state.replies),contacts:{},sentConfirmations:{},coordinatorLog:{}
     }};
@@ -111,6 +131,16 @@ export function createApp({store,periodId,now=Date.now}){
   function massText(mass){return `${pad(mass.day)}/${pad(period.month)} · ${mass.time} · ${mass.place}`;}
   async function mutate(state,account,all,action,p,time){
     const {name}=account;
+    if (action==='signup-window'){
+      require(account.admin,'Acesso reservado à coordenação.',403);
+      const start=new Date(p.start+'T00:00:00Z');
+      require(/^20\d\d-\d\d-\d\d$/.test(p.start) && Number.isFinite(start.getTime()) && start.toISOString().slice(0,10)===p.start,'Escolha uma data de abertura válida.');
+      start.setUTCDate(start.getUTCDate()+3);
+      const end=start.toISOString().slice(0,10);
+      require(end.slice(0,7)<=period.id,'O prazo deve terminar até o último dia da escala.');
+      state.signupWindow={start:p.start,end};
+      return 'Prazo de disponibilidade salvo.';
+    }
     const adminActions=['attendance','assign','contact','whatsapp-sent','notice-add','notice-remove'];
     if (adminActions.includes(action)) require(account.admin,'Acesso reservado à coordenação.',403);
     const target=all.find(item=>item.name===p.name);
@@ -119,6 +149,8 @@ export function createApp({store,periodId,now=Date.now}){
       require(['Cerimoniários','Guardiãs'].includes(account.role),'Este perfil tem acesso de consulta.',403);
     if (target && adminActions.includes(action))
       require(account.manages.includes(target.role),'Esta pessoa pertence a outra pastoral.',403);
+    if (['availability','join-mass','leave-mass'].includes(action))
+      require(isOpen(state.signupWindow),'A disponibilidade está fechada para esta escala.',409);
     if (action==='availability'){
       require(Array.isArray(p.ids) && p.ids.length<=period.days,'Horários inválidos.');
       const ids=[...new Set(p.ids)];
@@ -288,18 +320,18 @@ export function createApp({store,periodId,now=Date.now}){
       for (const [id] of tokens.slice(0,Math.max(0,tokens.length-4))) delete next.sessions[id];
       const token=randomBytes(32).toString('base64url');
       next.sessions[digest(token)]={account:key,expires:now()+sessionAge,credential:digest(account.password)};
+      const time=selectMonth();
       const state=monthState(next);
-      const time=clock(period,now());
       populateAlerts(state,time);
       await commit(next);
       return {...project(state,account,all,time),token};
     }),
-    get: token=>runExclusive(async()=>{
+    get: (token,requested)=>runExclusive(async()=>{
       const all=await accounts();
       const next=await db();
       const account=identify(token,next,all);
+      const time=selectMonth(requested);
       const state=monthState(next);
-      const time=clock(period,now());
       populateAlerts(state,time);
       return project(state,account,all,time);
     }),
@@ -308,8 +340,8 @@ export function createApp({store,periodId,now=Date.now}){
       const all=await accounts(action==='contact' || action==='register' || action==='assign');
       const next=await db();
       const account=identify(token,next,all);
+      const time=selectMonth(p.periodId,true);
       const state=monthState(next);
-      const time=clock(period,now());
       if (action==='register'){
         require(account.admin && registrationRoles(account).includes(p.role),'Cadastro reservado à coordenação da pastoral.',403);
         const name=typeof p.name==='string' ? p.name.trim().normalize('NFC') : '';

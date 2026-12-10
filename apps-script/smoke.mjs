@@ -94,7 +94,7 @@ runInNewContext(server, environment);
 assert.equal(JSON.parse(environment.doGet()).service, 'cerimoniais');
 assert.equal(JSON.parse(environment.doPost({ postData: { contents: '{' } })).status, 400);
 const solicitar = (path, token, body) => JSON.parse(environment.doPost({
-  postData: { contents: JSON.stringify({ path, token, body }) }
+  postData: { contents: JSON.stringify({ path, token, body:path==='/action' ? {...body,payload:{periodId:'2099-01',...body.payload}} : body }) }
 }));
 assert.equal(solicitar('/state', '', null).status, 503);
 assert.throws(() => environment.prepararPlanilha(), /Abra o Apps Script/);
@@ -121,16 +121,18 @@ assert.equal(login.account.admin, false);
 assert.match(login.token, /^[\w-]{43}$/);
 assert.equal(login.period.label, 'janeiro de 2099');
 const id = login.period.masses[0].id;
+const coordinator = solicitar('/login', '', { name: admin[0], password: '0420' }).data;
+assert.equal(solicitar('/action', login.token, { action: 'join-mass', payload: { id } }).status,409);
+assert.ok(solicitar('/action',coordinator.token,{action:'signup-window',payload:{start:'2098-12-30'}}).data);
 assert.equal(solicitar('/action', login.token, { action: 'assign', payload: {} }).status, 403);
 const action = solicitar('/action', login.token, { action: 'join-mass', payload: { id } });
 assert.equal(action.data.state.assignments[id][0], member[0]);
-const coordinator = solicitar('/login', '', { name: admin[0], password: '0420' }).data;
 const registration={action:'register',payload:{name:'Novo Servidor',role:'Cerimoniários',phone:'',password:'01234'}};
 assert.equal(solicitar('/action',login.token,registration).status,403);
 assert.ok(solicitar('/action',coordinator.token,registration).data);
 assert.equal(solicitar('/action',coordinator.token,registration).status,409);
 assert.ok(solicitar('/login','',{name:'Novo Servidor',password:'01234'}).data);
-assert.equal(coordinator.state.assignments[id][0], member[0]);
+assert.equal(solicitar('/state',coordinator.token,null).data.state.assignments[id][0], member[0]);
 assert.ok(coordinator.state.contacts[admin[0]]);
 assert.equal(login.state.contacts[admin[0]], undefined);
 assert.ok(solicitar('/logout', login.token, null).data);

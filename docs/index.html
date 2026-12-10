@@ -181,7 +181,17 @@ function rosterByRole(mass){
       return `<span class="small" style="display:block"><strong>${role} (${members.length}/${limit})</strong> · ${members.join(', ') || 'Ninguém escalado'}</span>`;
     }).join('');
 }
+function windowText(){
+  const dates=state.signupWindow;
+  if (!dates) return 'Disponibilidade fechada. A coordenação ainda vai definir os quatro dias de inscrição.';
+  const format=date=>date.split('-').reverse().join('/');
+  return 'Disponibilidade '+(state.signupOpen ? 'aberta' : 'fechada')+'. Período de inscrição de '+format(dates.start)+' a '+format(dates.end)+', inclusive, pelo horário de Brasília.';
+}
+function windowForm(){
+  return `<form id="signup-window" class="card stack"><h2>Disponibilidade de ${period.label}</h2><p class="small">${windowText()}</p><label>Primeiro dos quatro dias <input type="date" name="start" value="${state.signupWindow?.start || ''}" required></label><button type="submit" class="btn primary">Salvar prazo</button></form>`;
+}
 function availability(){
+  if (!state.signupOpen) return groupCalendar();
   const different = draft.size !== selected(user).length || selected(user).some(id => !draft.has(id));
   const wasSent = Object.hasOwn(state.availability,user);
   const count = `${draft.size} ${draft.size === 1 ? 'horário selecionado' : 'horários selecionados'}`;
@@ -224,7 +234,7 @@ function calendarNotices(){
   return '<section class="stack space"><h3>Avisos · '+dateLabel(day)+'</h3>'+entries.join('')+'</section>';
 }
 function groupCalendar(){
-  return `<div class="grid">${calendar('group')}<section class="card day-schedule"><div class="card-head"><h2 id="day-heading" tabindex="-1">${dayLabel(day)}</h2><p class="sub small">${canSignup() ? 'Coloque seu nome em uma missa com vaga. Você pode servir uma vez por dia.' : 'Consulte os servidores escalados para cada missa.'}</p></div><div class="stack">${dayMasses(day).map(mass=>{
+  return `<div class="grid">${calendar('group')}<section class="card day-schedule"><div class="card-head"><h2 id="day-heading" tabindex="-1">${dayLabel(day)}</h2><p class="sub small">${canSignup() && state.signupOpen ? 'Coloque seu nome em uma missa com vaga. Você pode servir uma vez por dia.' : 'Consulte os servidores escalados para cada missa.'}</p></div><div class="stack">${dayMasses(day).map(mass=>{
     const roster = assigned(mass.id);
     const available = participants(mass.id).map(person=>person.name).filter(name=>!roster.includes(name));
     const open = mass.limit - roster.length - available.length;
@@ -232,7 +242,7 @@ function groupCalendar(){
     const joined = roster.includes(user);
     const names = rosterByRole(mass);
     const signups = available.length ? `<p class="small"><strong>Informaram disponibilidade</strong> · ${available.join(', ')}</p>` : '';
-    const action = !canSignup() ? '' : joined ? (blocked || hasAttendanceHistory(mass.id,user) ? pill('Você está na escala','good') : btn('Tirar meu nome','leave-mass',`data-id="${mass.id}"`)) : blocked ? `<p class="small signup-block">${blocked}</p>` : btn('Colocar meu nome','join-mass',`data-id="${mass.id}"`,'gold');
+    const action = !canSignup() || !state.signupOpen ? '' : joined ? (blocked || hasAttendanceHistory(mass.id,user) ? pill('Você está na escala','good') : btn('Tirar meu nome','leave-mass',`data-id="${mass.id}"`)) : blocked ? `<p class="small signup-block">${blocked}</p>` : btn('Colocar meu nome','join-mass',`data-id="${mass.id}"`,'gold');
     return `<article class="mass church-slot ${mass.place === 'Capela' ? 'chapel' : ''}"><div class="row wrap"><div><h3>${massLabel(mass)}</h3>${names}${signups}</div>${canSignup() ? pill(`${Math.max(0,open)} de ${mass.limit} vagas livres`) : ''}</div><div class="space">${action}</div></article>`;
   }).join('')}</div></section></div>`;
 }
@@ -405,6 +415,8 @@ function render(){
   document.querySelector('#header-actions').innerHTML = user ? `<span>${user === 'admin' ? `${activeCoordinator} · Coordenação` : user}</span>${account?.admin ? btn(user==='admin' ? 'Área de servidor' : 'Coordenação','toggle-role') : ''}${btn('Sair','logout')}` : '';
   if (!user){root.innerHTML=login();return;}
   const admin = user === 'admin';
+  const otherMonth=period.id===state.nextMonth ? state.currentMonth : state.nextMonth;
+  const monthNav=otherMonth ? '<div class="tools"><strong>'+monthLabel()+'</strong>'+btn('Ver '+new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(otherMonth+'-01T00:00:00Z')),'month','data-month="'+otherMonth+'"')+'</div>' : '';
   const outstanding = masses.reduce((count,mass)=>count + assigned(mass.id).filter(name => (admin || name === user) && ['overdue','review'].includes(status(mass,name))).length,0);
   const badge = outstanding ? ` (${outstanding})` : '';
   const tabs = admin ? [['report','Resumo'],['schedule','Montar escala'],['attendance',`Presenças${badge}`],['whatsapp','WhatsApp'],['register','Cadastros']] : !canSignup() ? [['mine','Minha escala'],['calendar','Calendário']] : [['availability','Disponibilidade'],['mine',`Presença${badge}`],['calendar','Calendário']];
@@ -412,7 +424,7 @@ function render(){
   const headings = {availability:`Disponibilidade · ${monthLabel()}`,mine:'Minhas missas',calendar:`Calendário de ${period.label}`};
   const scopes=admin && tab!=='schedule' && account.manages.length>1 ? '<div class="tools">'+account.manages.map(role=>btn(role,'scope',`data-scope="${role}" aria-pressed="${selectedRole===role}"`)).join('')+'</div>' : '';
   const nav = `<nav aria-label="Páginas do perfil" class="tabs">${tabs.map(([key,label])=>btn(label,'tab',`data-tab="${key}" ${key === tab ? 'aria-current="page"' : ''}`)).join('')}</nav>`;
-  root.innerHTML = showReceipt ? `${notice()}${nav}` : `<h1 class="page-title">${admin ? 'Painel da coordenação' : headings[tab]}</h1>${admin ? nav+scopes : ''}${notice()}${panel()}${admin ? '' : nav}`;
+  root.innerHTML = showReceipt ? `${monthNav}${notice()}${nav}` : `<h1 class="page-title">${admin ? 'Painel da coordenação' : headings[tab]}</h1>${monthNav}${admin ? nav+scopes : ''}${admin && tab==='report' ? windowForm() : ''}${!admin && canSignup() && ['calendar','availability'].includes(tab) ? '<p class="notice">'+windowText()+'</p>' : ''}${notice()}${panel()}${admin ? '' : nav}`;
   if (focusDay) root.querySelector(`[data-day="${focusDay}"]`)?.focus();
   else if (focusTab) root.querySelector(`[data-tab="${focusTab}"]`)?.focus();
   else if (focusId) root.querySelector(`[data-action="${focusId}"]`)?.focus();

@@ -30,7 +30,7 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
     assert.doesNotMatch(JSON.stringify(data),/"0127"|scrypt\$/);
     return data;
   };
-  const send=(token,action,payload)=>call('/action',{action,payload},token);
+  const send=(token,action,payload)=>call('/action',{action,payload:{periodId:'2027-01',...payload}},token);
   assert.equal((await fetch(url+'/state',{headers:{Origin:'https://outra.example'}})).status,403);
   assert.equal((await call('/state')).status,401);
   assert.equal((await call('/login',{name:'Coord Teste',password:'incorreta'})).status,401);
@@ -40,6 +40,9 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   assert.equal(admin.account.admin,true);
   assert.equal(person.account.admin,false);
   assert.ok(person.state.serverTime<0);
+  assert.equal(person.state.signupOpen,false);
+  assert.equal((await send(person.token,'signup-window',{start:'2026-12-30'})).status,403);
+  assert.equal((await send(admin.token,'signup-window',{start:'2026-12-30'})).data.state.signupWindow.end,'2027-01-02');
   assert.equal((await send(person.token,'contact',{name:'Servidor Teste',phone:'11999999999'})).status,403);
   assert.equal((await send(person.token,'availability',{ids:['3-0','3-1']})).status,400);
   assert.equal((await send(admin.token,'join-mass',{id:'5-0'})).status,200);
@@ -56,6 +59,9 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   timestamp=Date.parse('2027-01-05T23:31:00Z');
   admin=await login('Coord Teste');
   winningToken=(await login(winner)).token;
+  for (const action of ['leave-mass','join-mass','availability']){
+    assert.equal((await send(winningToken,action,{id:'5-0',ids:[]})).status,409);
+  }
   assert.equal((await send(winningToken,'confirm',{id:'5-0'})).status,200);
   timestamp=Date.parse('2027-01-06T00:15:00Z');
   const overdue=await call('/state',undefined,admin.token);
@@ -67,6 +73,19 @@ test('planilha, login, papéis, inscrições e presença pelo servidor',async t=
   assert.deepEqual((await call('/state',undefined,winningToken)).data.state.replies,{});
   assert.equal((await call('/logout',{},admin.token)).status,200);
   assert.equal((await call('/state',undefined,admin.token)).status,401);
+  timestamp=Date.parse('2027-02-01T02:59:59Z');
+  const jan=await login('Coord Teste');
+  assert.equal(jan.period.id,'2027-01');
+  const feb=await call('/state/2027-02',undefined,jan.token);
+  assert.equal(feb.data.period.days,28);
+  assert.equal((await send(jan.token,'signup-window',{periodId:'2027-02',start:'2027-01-31'})).status,200);
+  timestamp+=1000;
+  const rolled=await call('/state',undefined,jan.token);
+  assert.equal(rolled.data.period.id,'2027-02');
+  assert.equal(rolled.data.state.signupOpen,true);
+  assert.deepEqual(rolled.data.state.assignments,{});
+  assert.equal((await send(jan.token,'availability',{ids:[]})).status,409);
+  assert.ok(saved.periods['2027-01'].assignments['5-0'].includes(winner));
 });
 
 test('agenda muda de mês sem reutilizar o calendário da demo',()=>{
@@ -89,45 +108,47 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   const eric=await login('Eric');
   const gabriel=await login('Gabriel Mendes');
   const member=await login('Pessoa 0');
+  const change=(token,action,payload)=>app.change(token,action,{periodId:'2027-01',...payload});
+  await change(eric.token,'signup-window',{start:'2026-11-30'});
   const event={day:4,endDay:12,text:'Novena',time:'19:00',place:'Matriz'};
-  await assert.rejects(app.change(eric.token,'notice-add',{...event,endDay:3}),{status:400});
-  await app.change(eric.token,'notice-add',event);
+  await assert.rejects(change(eric.token,'notice-add',{...event,endDay:3}),{status:400});
+  await change(eric.token,'notice-add',event);
   const [notice]=(await app.get(member.token)).state.reportNotices;
   assert.deepEqual(notice,{id:1,...event});
-  await app.change(eric.token,'notice-remove',{id:notice.id});
+  await change(eric.token,'notice-remove',{id:notice.id});
   assert.deepEqual((await app.get(member.token)).state.reportNotices,[]);
   const privateEvent={...event,visibility:'pastoral',text:'Encontro reservado'};
-  await app.change(eric.token,'notice-add',privateEvent);
+  await change(eric.token,'notice-add',privateEvent);
   for (const token of [member.token,(await login('Ana')).token]){
     const [item]=(await app.get(token)).state.reportNotices;
     assert.deepEqual(item.audience,['Coroinhas','Acólitos']);
   }
   assert.doesNotMatch(JSON.stringify(await app.get(gabriel.token)),/Encontro reservado/);
-  await assert.rejects(app.change(gabriel.token,'notice-remove',{id:2}),{status:403});
-  await app.change(eric.token,'notice-remove',{id:2});
+  await assert.rejects(change(gabriel.token,'notice-remove',{id:2}),{status:403});
+  await change(eric.token,'notice-remove',{id:2});
   assert.doesNotMatch(JSON.stringify(await app.get(gabriel.token)),/Encontro reservado/);
   const id='3-0';
-  const assign=(actor,name)=>app.change(actor.token,'assign',{id,name,current:false});
+  const assign=(actor,name)=>change(actor.token,'assign',{id,name,current:false});
   for (const name of ['Sarah Maria','Mayara dos Santos']){
     const guardian=await login(name);
     assert.equal(guardian.account.role,'Guardiãs');
-    await app.change(guardian.token,'join-mass',{id});
+    await change(guardian.token,'join-mass',{id});
   }
   for (const name of ['Naielly Alves','Kelly']){
     const coordinator=await login(name);
     assert.deepEqual(coordinator.account.manages,['Coroinhas','Acólitos']);
-    await assert.rejects(app.change(coordinator.token,'join-mass',{id}),{status:403});
+    await assert.rejects(change(coordinator.token,'join-mass',{id}),{status:403});
   }
-  await app.change(eric.token,'join-mass',{id});
-  await app.change(gabriel.token,'join-mass',{id});
+  await change(eric.token,'join-mass',{id});
+  await change(gabriel.token,'join-mass',{id});
   await assert.rejects(assign(gabriel,'Pessoa 0'),{status:403});
   for (let i=0;i<4;i++) await assign(eric,'Pessoa '+i);
   await assert.rejects(assign(eric,'Pessoa 4'),{status:409});
   await assign(eric,'Ana');
-  for (const action of ['availability','join-mass','leave-mass','assign']) await assert.rejects(app.change(member.token,action,{id,ids:[id]}),{status:403});
+  for (const action of ['availability','join-mass','leave-mass','assign']) await assert.rejects(change(member.token,action,{id,ids:[id]}),{status:403});
   assert.equal((await app.get(member.token)).state.assignments[id].length,9);
   tabs[3].splice(tabs[3].findIndex(row=>row[0]==='Ana'),1);
-  const remove=(token,name)=>app.change(token,'assign',{id,name,current:true});
+  const remove=(token,name)=>change(token,'assign',{id,name,current:true});
   await assert.rejects(remove(gabriel.token,'Ana'),{status:403});
   await remove(eric.token,'Ana');
   const legacyName='Heitor Gabriel da Silva Reis';
@@ -136,7 +157,7 @@ test('coordenação por pastoral, acesso de consulta e vagas por função',async
   month.availability[legacyName]=[id];
   month.alerts[id+'|'+legacyName]={id,name:legacyName};
   const restarted=createApp({store,periodId:'2027-01',now:()=>Date.parse('2026-12-01')});
-  const cleaned=await restarted.change(gabriel.token,'assign',{id,name:legacyName,current:true});
+  const cleaned=await restarted.change(gabriel.token,'assign',{periodId:'2027-01',id,name:legacyName,current:true});
   assert.ok(!cleaned.state.assignments[id].includes(legacyName));
   assert.deepEqual(cleaned.state.availability[legacyName],[]);
 });

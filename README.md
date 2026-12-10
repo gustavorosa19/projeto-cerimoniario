@@ -1,12 +1,18 @@
 # Escala dos servidores
 
+## Escala mensal e disponibilidade
+
+O calendário abre no mês vigente pelo horário de Brasília. Antes do início do projeto, mostra o primeiro mês configurado, por padrão janeiro de 2027. A virada mantém os registros de cada mês separados.
+
+Em **Coordenação → Resumo**, escolha o primeiro dos quatro dias de inscrição e clique em **Salvar prazo**. Para preparar a próxima escala com antecedência, use o botão do próximo mês antes de salvar o prazo. Os servidores também podem alternar entre os dois meses. A abertura ocorre à meia-noite do primeiro dia e o encerramento à meia-noite após o quarto dia. Enquanto o mês aguarda a definição das datas ou está fora do prazo, o calendário continua disponível para consulta e a presença segue seus horários habituais.
+
 ## Publicar com Google Apps Script
 
 O GitHub Pages publica a interface em `docs/`. O Google Apps Script fornece a API de login e escala e acessa a planilha vinculada.
 
 1. Abra a planilha nativa do Google que vai guardar os cadastros e a escala. Ela pode estar vazia.
 2. No projeto local, execute `npm ci` e `npm run build:apps-script`. Na planilha, abra **Extensões → Apps Script** e substitua o conteúdo de `Code.gs` pelo arquivo gerado em `apps-script/dist/Code.gs`.
-3. Nas **Configurações do projeto**, habilite a exibição do manifesto `appsscript.json` e copie o manifesto gerado. Em **Propriedades do script**, defina `APP_PERIOD` como o mês desejado no formato `AAAA-MM`. Na ausência da propriedade, o aplicativo usa `2027-01`.
+3. Nas **Configurações do projeto**, habilite a exibição do manifesto `appsscript.json` e copie o manifesto gerado. Em **Propriedades do script**, defina `APP_PERIOD` como o primeiro mês do projeto no formato `AAAA-MM`. Na ausência da propriedade, o aplicativo usa `2027-01`.
 4. No editor, selecione `prepararPlanilha` ao lado de **Executar** e autorize o acesso com a conta que administra a planilha. O script cria as abas `Coordenadores`, `Cerimoniários`, `Guardiãs` e `Coroinhas/Acólitos` com os cabeçalhos `Nome`, `WhatsApp com DDD` e `Senha inicial`, prepara a aba oculta `_App` e registra o vínculo com a planilha. Se a planilha estiver vazia, volte a ela, cadastre pelo menos um coordenador e execute `prepararPlanilha` novamente. A preparação guarda hashes no lugar das senhas iniciais, que continuam válidas para o login.
 5. Use **Implantar → Nova implantação → App da Web** ou edite a implantação existente e selecione **Nova versão**. Execute como a conta que implanta e escolha **Qualquer pessoa**, incluindo quem não entrou no Google. A API autentica as contas do aplicativo. Abra o endereço terminado em `/exec` para conferir se responde com o JSON de funcionamento.
 6. Coloque o endereço `/exec` em `docs/config.js` e publique a pasta `/docs` da branch `main` no GitHub Pages. Abra o endereço do GitHub Pages e teste o login com os dois papéis.
@@ -27,7 +33,7 @@ A interface em `docs/` é uma página estática para GitHub Pages. A API em `ser
 
 ## Publicar
 
-1. A API precisa de um serviço Node HTTPS, como um **Web Service** no Render. Use `npm ci` se houver lockfile, ou `npm install`, e `npm start`. Configure as variáveis da `.env.example` na área de segredos do serviço. Defina `APP_ORIGIN` com a origem exata do GitHub Pages, por exemplo `https://seu-usuario.github.io`. Defina `APP_PERIOD` com o mês da escala, no formato `2027-01`. A presença usa o horário de Brasília e abre 90 minutos após o início, por 45 minutos.
+1. A API precisa de um serviço Node HTTPS, como um **Web Service** no Render. Use `npm ci` se houver lockfile, ou `npm install`, e `npm start`. Configure as variáveis da `.env.example` na área de segredos do serviço. Defina `APP_ORIGIN` com a origem exata do GitHub Pages, por exemplo `https://seu-usuario.github.io`. Defina `APP_PERIOD` com o primeiro mês do projeto, no formato `2027-01`. A presença usa o horário de Brasília e abre 90 minutos após o início, por 45 minutos.
 2. Mantenha **um único processo gravando** na planilha. A fila de gravação é serializada dentro desse processo. Evite múltiplas instâncias ou sobreposição de versões durante a troca da API. Limites do Google Sheets devem ser monitorados conforme o grupo crescer.
 3. Em `docs/config.js`, preencha `CERIMONIAIS_API` com a URL HTTPS da API, sem credenciais. No repositório, configure **Settings → Pages → Deploy from a branch**, escolha a branch e a pasta `/docs`. A página inicial tem somente arquivos públicos. Os cadastros são carregados depois da autenticação com a API.
 4. Teste com um coordenador e um cerimoniário em dispositivos separados antes de compartilhar o endereço com o grupo. Cada pessoa entra com seu nome cadastrado e sua senha inicial. Em **Coordenação → WhatsApp**, o envio continua manual.

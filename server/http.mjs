@@ -35,7 +35,7 @@ export function createHttpServer(app,allowedOrigin){
     try {
       let output;
       if (req.method==='POST' && req.url==='/login') output=await app.login(await readJson(req),req.socket.remoteAddress || 'unknown');
-      else if (req.method==='GET' && req.url==='/state') output=await app.get(token);
+      else if (req.method==='GET' && /^\/state(?:\/20\d\d-(?:0[1-9]|1[0-2]))?$/.test(req.url)) output=await app.get(token,req.url.split('/')[2]);
       else if (req.method==='POST' && req.url==='/logout') output=await app.logout(token);
       else if (req.method==='POST' && req.url==='/action'){
         const body=await readJson(req);

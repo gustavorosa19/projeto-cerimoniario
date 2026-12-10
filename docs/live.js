@@ -46,6 +46,7 @@ async function request(path,body){
 }
 
 function applySnapshot(snapshot){
+  const monthChanged=period.id!==snapshot.period.id;
   account=snapshot.account;
   directory=snapshot.people.map(person=>({role:'Cerimoniários',...person}));
   account={role:'Cerimoniários',manages:['Cerimoniários'],...account};
@@ -54,7 +55,17 @@ function applySnapshot(snapshot){
   byId=Object.fromEntries(masses.map(mass=>[mass.id,mass]));
   state=snapshot.state;
   setScope();
+  if (monthChanged || !state.signupOpen){
+    draft=new Set(selected(account.name));
+    showReceipt=false;
+  }
+  if (monthChanged){
+    day=Math.min(period.days,Math.max(1,Math.floor(now()/1440)+1));
+    message='';
+  }
 }
+
+const statePath=()=>period.id===state.nextMonth ? '/state/'+period.id : '/state';
 
 function switchRole(asAdmin){
   user=asAdmin && account.admin ? 'admin' : account.name;
@@ -108,7 +119,12 @@ async function run(action,isLogin=false,control=null){
 
 function change(action,payload,control=null){
   return run(async()=>{
-    const snapshot=await request('/action',{action,payload});
+    let snapshot;
+    try { snapshot=await request('/action',{action,payload:{...payload,periodId:period.id}}); }
+    catch(error){
+      if (error.status===409) applySnapshot(await request(statePath()));
+      throw error;
+    }
     applySnapshot(snapshot);
     if (['availability','join-mass','leave-mass'].includes(action)) draft=new Set(selected(account.name));
     message=snapshot.message;
@@ -132,12 +148,13 @@ document.addEventListener('submit',event=>{
     },true,control);
   }
   if (!user) return;
+  if (target.id==='signup-window') return change('signup-window',{start:data.get('start')},control);
   if (target.dataset.scheduleMass) return change('assign',{id:target.dataset.scheduleMass,name:data.get('person'),current:false},control);
   if (target.id==='registration-form'){
     const role=data.get('role');
     return run(async()=>{
       try {
-        const snapshot=await request('/action',{action:'register',payload:Object.fromEntries(data)});
+        const snapshot=await request('/action',{action:'register',payload:{...Object.fromEntries(data),periodId:period.id}});
         applySnapshot(snapshot);
         message=snapshot.message;
         render();
@@ -183,6 +200,10 @@ document.addEventListener('click',event=>{
   if (!button || button.disabled || !user || busy) return;
   const {action,id,name,target,mode}=button.dataset;
   switch(action){
+    case 'month': return run(async()=>{
+      applySnapshot(await request('/state/'+button.dataset.month));
+      render();
+    },false,button);
     case 'logout':
       return run(async()=>{await request('/logout',{}); clearSession();},false,button);
     case 'toggle-role':
@@ -228,7 +249,7 @@ document.addEventListener('click',event=>{
 
 setInterval(()=>{
   if (!token || busy || tab==='register' || document.hidden || document.activeElement?.closest('form, select') || root.querySelector('details[open]')) return;
-  run(async()=>{applySnapshot(await request('/state'));render();});
+  run(async()=>{applySnapshot(await request(statePath()));render();});
 },30000);
 
 render();

@@ -69,6 +69,7 @@ function request(path, token, body) {
           throw new UserError('Solicitação inválida.');
         }
       }
+      if (/^\/state\/20\d\d-(?:0[1-9]|1[0-2])$/.test(path)) return { data: app.get(token,path.split('/')[2]) };
       switch (path) {
         case '/login':
           return { data: app.login(body, Session.getTemporaryActiveUserKey() || 'unknown') };
